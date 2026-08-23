@@ -404,3 +404,4 @@ def put_user_settings(user_id: str, patch: dict[str, Any]) -> dict[str, Any]:
             },
         )
     return get_user_settings(user_id)
+
