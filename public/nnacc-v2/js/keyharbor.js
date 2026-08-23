@@ -9,13 +9,25 @@
     } catch (e) {}
     return "https://nano-sandbox-api.onrender.com";
   }
+  function serviceToken() {
+    try { return localStorage.getItem("nnacc-keyharbor-token") || ""; } catch (e) { return ""; }
+  }
   function run() {
     var status = $("keyharbor-status");
     var log = $("keyharbor-log");
+    var token = serviceToken();
+    var auditHeaders = { Accept: "application/json" };
+    if (token) auditHeaders.Authorization = "Bearer " + token;
     if (status) status.textContent = "Loading…";
     Promise.all([
       fetch(remote() + "/keyharbor/health").then(function (r) { return r.json(); }),
-      fetch(remote() + "/keyharbor/audit?limit=12").then(function (r) { return r.json(); })
+      fetch(remote() + "/keyharbor/audit?limit=12", { headers: auditHeaders }).then(function (r) {
+        if (r.status === 401) {
+          return { error: "keyharbor_token_required: store a minted service token under the " +
+            "localStorage key 'nnacc-keyharbor-token'" };
+        }
+        return r.json();
+      })
     ])
       .then(function (pair) {
         if (status) status.textContent = pair[0].ok ? "Online" : "Down";

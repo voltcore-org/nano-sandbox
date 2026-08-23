@@ -75,9 +75,18 @@ that's the entire extension surface by design.
 There's no Dockerfile or hosting config checked in yet -- this has only
 been run locally / in-sandbox so far. Any standard ASGI host (Railway,
 Render, Fly.io, a VPS with `uvicorn`/`gunicorn`) works; set
-`NANO_SANDBOX_CORS_ALLOW_ORIGINS` to your actual NHSE origin instead of the
-default `*` once you have one, and put the deployed URL into NHSE's Remote
-tab. See `app/config.py` for every environment variable this service reads.
+`NANO_SANDBOX_CORS_ALLOW_ORIGINS` to your actual NHSE origin (the default is
+the GitHub Pages origin plus localhost, not `*`), and put the deployed URL
+into NHSE's Remote tab. See `app/config.py` for every environment variable
+this service reads.
+
+Secrets that must be set for a deployment to be safe:
+
+| Variable | Why |
+|---|---|
+| `NANO_SANDBOX_KMS_SEED` | Signs `/auth` JWTs, NASE attestation HMACs, and KeyHarbor tokens, and wraps stored user API keys. Unset means a random per-process seed: every restart invalidates sessions. |
+| `NANO_SANDBOX_PROOFPATCH_ADMIN_TOKEN` | Required in `X-ProofPatch-Token` by `POST /proofpatch/verify`, which applies a caller-supplied diff and runs a test suite on the host. Unset ⇒ endpoint returns 503. |
+| `NANO_SANDBOX_KEYHARBOR_MINT` | Required in `X-KeyHarbor-Mint` by `POST /keyharbor/tokens`. Unset ⇒ no token can be minted, so the key enclave cannot be used by anyone. |
 
 ## Isolation model -- read this before relying on it for untrusted code
 

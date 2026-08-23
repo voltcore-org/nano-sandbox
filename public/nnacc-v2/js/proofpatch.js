@@ -9,15 +9,33 @@
     } catch (e) {}
     return "https://nano-sandbox-api.onrender.com";
   }
+  function adminToken() {
+    try { return localStorage.getItem("nnacc-proofpatch-token") || ""; } catch (e) { return ""; }
+  }
   function run() {
     var status = $("proofpatch-status");
     var log = $("proofpatch-log");
     var diff = ($("proofpatch-diff") || {}).value || "";
+    var token = adminToken();
+    if (!token) {
+      if (status) status.textContent = "Operator token required";
+      if (log) {
+        log.hidden = false;
+        log.textContent = "ProofPatch runs a patch and a test suite on the API host, so it is " +
+          "operator-only. Store the server's NANO_SANDBOX_PROOFPATCH_ADMIN_TOKEN under the " +
+          "localStorage key 'nnacc-proofpatch-token'.";
+      }
+      return;
+    }
     if (status) status.textContent = "Running isolated verify…";
     if (log) { log.hidden = false; log.textContent = ""; }
     fetch(remote() + "/proofpatch/verify", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        "X-ProofPatch-Token": token
+      },
       body: JSON.stringify({
         repo: "dominiccalandro1991-byte/nano-sandbox",
         base: "main",

@@ -3,7 +3,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+import hmac
+
+from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from app.config import get_settings
@@ -21,8 +23,22 @@ class VerifyIn(BaseModel):
     error_stack: str | None = Field(default=None, max_length=200_000)
 
 
+def _require_admin(token: str | None) -> None:
+    """Verify runs attacker-supplied diffs and a test suite, so it needs a secret."""
+    expect = (get_settings().proofpatch_admin_token or "").strip()
+    if not expect:
+        raise HTTPException(status_code=503, detail="proofpatch_admin_token_not_configured")
+    got = (token or "").strip()
+    if not got or not hmac.compare_digest(got, expect):
+        raise HTTPException(status_code=401, detail="proofpatch_forbidden")
+
+
 @router.post("/verify")
-def proofpatch_verify(body: VerifyIn) -> dict[str, Any]:
+def proofpatch_verify(
+    body: VerifyIn,
+    x_proofpatch_token: str | None = Header(default=None, alias="X-ProofPatch-Token"),
+) -> dict[str, Any]:
+    _require_admin(x_proofpatch_token)
     settings = get_settings()
     allowed = tuple(
         r.strip()
@@ -60,5 +76,6 @@ def proofpatch_health() -> dict[str, Any]:
     return {
         "ok": True,
         "enabled": bool(getattr(settings, "proofpatch_enabled", True)),
+        "authenticated": bool((settings.proofpatch_admin_token or "").strip()),
         "endpoint": "POST /proofpatch/verify",
     }
