@@ -233,6 +233,7 @@ import json
 import os
 
 from app.config import get_settings
+from app.keyharbor.crypto import derive_key, open_sealed, seal
 
 
 def _hash_password(password: str, salt_hex: str | None = None) -> str:
@@ -249,22 +250,17 @@ def verify_password(password: str, stored: str) -> bool:
     return _hash_password(password, salt_hex) == stored
 
 
-def _xor_cipher(plain: str) -> str:
-    seed = (get_settings().kms_seed or "nano-sandbox-dev-kms-seed-change-me").encode()
-    digest = hashlib.sha256(seed).digest()
-    raw = plain.encode("utf-8")
-    out = bytes(b ^ digest[i % len(digest)] for i, b in enumerate(raw))
-    return out.hex()
+def _seal_api_key(plain: str) -> str:
+    """AES-256-GCM the user's upstream API key before it touches the database."""
+    key = derive_key(get_settings().kms_seed)
+    return "v2:" + seal(plain, key).hex()
 
 
-def _xor_plain(cipher_hex: str) -> str:
-    if not cipher_hex:
+def _open_api_key(cipher_hex: str) -> str:
+    if not cipher_hex or not cipher_hex.startswith("v2:"):
         return ""
-    seed = (get_settings().kms_seed or "nano-sandbox-dev-kms-seed-change-me").encode()
-    digest = hashlib.sha256(seed).digest()
-    raw = bytes.fromhex(cipher_hex)
-    out = bytes(b ^ digest[i % len(digest)] for i, b in enumerate(raw))
-    return out.decode("utf-8", errors="replace")
+    key = derive_key(get_settings().kms_seed)
+    return open_sealed(bytes.fromhex(cipher_hex[3:]), key)
 
 
 def create_profile(email: str, password: str, display_name: str) -> dict[str, Any]:
@@ -370,7 +366,7 @@ def put_user_settings(user_id: str, patch: dict[str, Any]) -> dict[str, Any]:
         ).first()
         cipher = existing[0] if existing else None
         if patch.get("api_key"):
-            cipher = _xor_cipher(str(patch["api_key"]))
+            cipher = _seal_api_key(str(patch["api_key"]))
         if patch.get("clear_api_key"):
             cipher = None
         conn.execute(

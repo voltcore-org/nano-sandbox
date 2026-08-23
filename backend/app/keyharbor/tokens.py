@@ -14,7 +14,7 @@ def _secret() -> bytes:
     from app.config import get_settings
 
     s = get_settings()
-    raw = (os.environ.get("NANO_SANDBOX_KEYHARBOR_MINT") or s.kms_seed or "").encode("utf-8")
+    raw = ((s.keyharbor_mint or "").strip() or s.kms_seed or "").encode("utf-8")
     return hashlib.sha256(b"keyharbor-mint|" + raw).digest()
 
 

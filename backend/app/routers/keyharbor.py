@@ -82,25 +82,29 @@ def mint_token(
     body: MintIn,
     x_keyharbor_mint: str | None = Header(default=None, alias="X-KeyHarbor-Mint"),
 ) -> dict[str, Any]:
-    import hashlib
     import hmac
-    import os
 
     from app.config import get_settings
 
-    settings = get_settings()
-    expect = (os.environ.get("NANO_SANDBOX_KEYHARBOR_MINT") or "").strip()
-    if not expect:
-        expect = hashlib.sha256((settings.kms_seed or "").encode("utf-8") + b"|mint").hexdigest()[:24]
     got = (x_keyharbor_mint or "").strip()
-    if not got or not hmac.compare_digest(got, expect):
+    if not got:
+        raise HTTPException(status_code=401, detail="mint_forbidden")
+    expect = (get_settings().keyharbor_mint or "").strip()
+    if not expect:
+        raise HTTPException(status_code=503, detail="mint_secret_not_configured")
+    if not hmac.compare_digest(got, expect):
         raise HTTPException(status_code=401, detail="mint_forbidden")
     token = tokens.mint(body.service, body.ttl_seconds)
     return {"token": token, "service": body.service, "ttl_seconds": body.ttl_seconds}
 
 
 @router.get("/audit")
-def audit_get(limit: int = 20) -> dict[str, Any]:
+def audit_get(
+    limit: int = 20,
+    authorization: str | None = Header(default=None),
+    x_keyharbor_service: str | None = Header(default=None, alias="X-KeyHarbor-Service"),
+) -> dict[str, Any]:
+    _service(authorization, x_keyharbor_service)
     return {"events": audit.recent(limit), "vault": vault.status(), "buckets": bucket.snapshot()}
 
 

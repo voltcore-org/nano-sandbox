@@ -11,7 +11,9 @@ Password / full URI must come from environment (never commit secrets).
 """
 from __future__ import annotations
 
+import logging
 import os
+import secrets
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -19,6 +21,37 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # Documented Supabase project host (no credentials).
 SUPABASE_PROJECT_REF = "sujvxxrwjqsziswuazwm"
 SUPABASE_HOST = f"{SUPABASE_PROJECT_REF}.supabase.co"
+
+# Origins allowed to call the API when NANO_SANDBOX_CORS_ALLOW_ORIGINS is unset.
+DEFAULT_CORS_ALLOW_ORIGINS = ",".join(
+    (
+        "https://dominiccalandro1991-byte.github.io",
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:8000",
+        "http://127.0.0.1:8000",
+    )
+)
+
+_ephemeral_kms_seed: str | None = None
+
+
+def _default_kms_seed() -> str:
+    """Signing seed for JWTs, attestation HMACs and KeyHarbor tokens.
+
+    A shared, committed default would let anyone forge session tokens, so when
+    no seed is provisioned we generate a process-local random one instead. It
+    does not survive a restart and is not shared between workers, which is the
+    intended pressure to set NANO_SANDBOX_KMS_SEED in any real deployment.
+    """
+    global _ephemeral_kms_seed
+    if _ephemeral_kms_seed is None:
+        _ephemeral_kms_seed = secrets.token_urlsafe(48)
+        logging.getLogger("nano-sandbox.config").error(
+            "NANO_SANDBOX_KMS_SEED is not set; using an ephemeral per-process seed. "
+            "Sessions and minted tokens will not survive a restart."
+        )
+    return _ephemeral_kms_seed
 
 
 def normalize_database_url(val: str) -> str:
@@ -43,7 +76,7 @@ def _default_database_url() -> str:
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="NANO_SANDBOX_", env_file=".env", extra="ignore")
 
-    cors_allow_origins: str = "*"
+    cors_allow_origins: str = DEFAULT_CORS_ALLOW_ORIGINS
     job_timeout_seconds: float = 10.0
     job_memory_limit_bytes: int = 512 * 1024 * 1024
     max_retained_jobs: int = 500
@@ -52,7 +85,7 @@ class Settings(BaseSettings):
     database_url: str = _default_database_url()
     database_read_url: str | None = None
 
-    kms_seed: str = "nano-sandbox-dev-kms-seed-change-me"
+    kms_seed: str = ""
     kms_provider: str = "software_tee"
 
     oidc_issuer: str | None = None
@@ -85,6 +118,18 @@ class Settings(BaseSettings):
     incidentdojo_threshold: float = 0.05
 
     keyharbor_enabled: bool = True
+
+    # Shared secret required by POST /keyharbor/tokens. Empty disables minting.
+    keyharbor_mint: str = ""
+
+    # Shared secret required by POST /proofpatch/verify (it executes a patch).
+    # Empty disables the endpoint.
+    proofpatch_admin_token: str = ""
+
+    @field_validator("kms_seed", mode="after")
+    @classmethod
+    def _fill_kms_seed(cls, v: str) -> str:
+        return v.strip() or _default_kms_seed()
 
     @field_validator("database_url", "database_read_url", mode="before")
     @classmethod
