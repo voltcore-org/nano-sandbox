@@ -18,6 +18,7 @@ from typing import Any
 import numpy as np
 
 from app.models import ValidationReport
+from app.validators._payload import coerce_numeric_grid
 
 
 class ThermalDissipationValidator:
@@ -48,20 +49,14 @@ class ThermalDissipationValidator:
         }
 
     def run(self, payload: dict[str, Any], seed: int | None = None) -> ValidationReport:
-        field = payload.get("temperature_field")
-        if not isinstance(field, list) or len(field) < 2:
-            return ValidationReport(
-                passed=False,
-                error="temperature_field must be a 2-D list with at least 2 rows.",
-            )
-        try:
-            T = np.asarray(field, dtype=float)
-        except (ValueError, TypeError) as e:
-            return ValidationReport(passed=False, error=f"could not coerce temperature_field: {e}")
-        if T.ndim != 2 or T.shape[0] < 2 or T.shape[1] < 2:
-            return ValidationReport(passed=False, error="temperature_field must be 2-D with shape >= (2,2).")
-        if not np.all(np.isfinite(T)):
-            return ValidationReport(passed=False, error="non-finite values in temperature_field.")
+        T, error = coerce_numeric_grid(
+            payload,
+            "temperature_field",
+            shape_error="temperature_field must be 2-D with shape >= (2,2).",
+        )
+        if error:
+            return error
+        assert T is not None
 
         alpha = float(payload.get("alpha", self.default_alpha))
         steps = int(payload.get("steps", self.default_steps))

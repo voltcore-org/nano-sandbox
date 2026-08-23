@@ -7,9 +7,10 @@ import threading
 import uuid
 from typing import Any
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
+from app.db import create_database_engine
 from app.incidentdojo.crypto import as_uuid, origin_hash, proofpatch_commit_sha
 from app.incidentdojo.embeddings import DIM, cosine_distance, embed
 
@@ -31,14 +32,8 @@ def init_incidentdojo(database_url: str) -> None:
     url = (database_url or "").strip()
     if not url:
         return
-    connect_args: dict[str, Any] = {}
-    if url.startswith("sqlite"):
-        connect_args["check_same_thread"] = False
-    elif "postgresql" in url or url.startswith("postgres"):
-        connect_args["sslmode"] = "require"
-        connect_args["prepare_threshold"] = None
     with _lock:
-        _engine = create_engine(url, pool_pre_ping=True, future=True, connect_args=connect_args)
+        _engine = create_database_engine(url)
         _is_pg = _engine.dialect.name == "postgresql"
         _has_vector = False
         with _engine.begin() as conn:

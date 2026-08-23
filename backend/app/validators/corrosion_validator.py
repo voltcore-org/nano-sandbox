@@ -18,6 +18,7 @@ from typing import Any
 import numpy as np
 
 from app.models import ValidationReport
+from app.validators._payload import coerce_increasing_series, least_squares_slope
 
 
 class CorrosionOxidationValidator:
@@ -41,34 +42,16 @@ class CorrosionOxidationValidator:
         }
 
     def run(self, payload: dict[str, Any], seed: int | None = None) -> ValidationReport:
-        times = payload.get("times")
-        thickness = payload.get("thickness")
-        if not isinstance(times, list) or not isinstance(thickness, list):
-            return ValidationReport(passed=False, error="times and thickness must be lists of numbers.")
-        if len(times) < 2 or len(times) != len(thickness):
-            return ValidationReport(passed=False, error="times and thickness must have equal length >= 2.")
-
-        try:
-            t = np.asarray(times, dtype=float)
-            h = np.asarray(thickness, dtype=float)
-        except (ValueError, TypeError) as e:
-            return ValidationReport(passed=False, error=f"could not coerce series: {e}")
-        if not np.all(np.isfinite(t)) or not np.all(np.isfinite(h)):
-            return ValidationReport(passed=False, error="non-finite values in times or thickness.")
-        if np.any(np.diff(t) <= 0):
-            return ValidationReport(passed=False, error="times must be strictly increasing.")
+        t, h, error = coerce_increasing_series(payload, "thickness")
+        if error:
+            return error
+        assert t is not None and h is not None
 
         rate_limit = float(payload.get("rate_limit", self.default_rate_limit))
         min_h = float(payload.get("min_thickness", self.default_min_thickness))
 
         # Linear least-squares slope dh/dt
-        t_mean = float(np.mean(t))
-        h_mean = float(np.mean(h))
-        denom = float(np.sum((t - t_mean) ** 2))
-        if denom == 0:
-            slope = 0.0
-        else:
-            slope = float(np.sum((t - t_mean) * (h - h_mean)) / denom)
+        slope = least_squares_slope(t, h)
 
         # Corrosion rate as positive loss rate
         loss_rate = max(0.0, -slope)

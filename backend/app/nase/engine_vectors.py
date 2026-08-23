@@ -17,10 +17,10 @@ Evidence classification
 
 from __future__ import annotations
 
-import hashlib
 import time
 from typing import Any
 
+from app.common.hashing import sha256_hex
 from app.nase.kms import get_key_provider
 from app.nase.secret_rotation import get_rotator
 from app.validators import list_validators
@@ -30,7 +30,7 @@ UNIFORM_WEIGHT = 1.0 / ENGINE_COUNT
 
 
 def _stable_unit_float(material: str) -> float:
-    digest = hashlib.sha256(material.encode("utf-8")).hexdigest()
+    digest = sha256_hex(material)
     n = int(digest[:12], 16)
     return ((n % 1_000_000) + 1) / 1_000_001.0
 
@@ -64,12 +64,6 @@ def compute_phi_vector(t: float | None = None) -> list[dict[str, Any]]:
 
 def weighted_sum(vectors: list[dict[str, Any]]) -> float:
     return sum(float(r["omega"]) * float(r["phi"]) for r in vectors)
-
-
-def sha256_hex(data: str | bytes) -> str:
-    if isinstance(data, str):
-        data = data.encode("utf-8")
-    return hashlib.sha256(data).hexdigest()
 
 
 def compute_s_attest(nonce: str, weighted: float) -> str:

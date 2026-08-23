@@ -1,11 +1,15 @@
 """KeyHarbor HTTP surface. Does not load engine modules."""
 from __future__ import annotations
 
+import hashlib
+import hmac
+import os
 from typing import Any
 
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
 
+from app.config import get_settings
 from app.keyharbor import audit, boot, bucket, proxy, tokens, vault
 
 router = APIRouter(prefix="/keyharbor", tags=["keyharbor"])
@@ -36,6 +40,14 @@ def _service(authorization: str | None, x_service: str | None) -> str:
     return svc
 
 
+def _unwrap_proxy_result(result: dict[str, Any]) -> dict[str, Any]:
+    if result.get("status") == 429:
+        raise HTTPException(status_code=429, detail=result)
+    if not result.get("ok"):
+        raise HTTPException(status_code=int(result.get("status") or 502), detail=result)
+    return result["data"]
+
+
 @router.get("/health")
 def health() -> dict[str, Any]:
     return {
@@ -55,11 +67,7 @@ def chat_completions(
     svc = _service(authorization, x_keyharbor_service)
     payload = body.model_dump(exclude_none=True)
     result = proxy.chat(svc, payload)
-    if result.get("status") == 429:
-        raise HTTPException(status_code=429, detail=result)
-    if not result.get("ok"):
-        raise HTTPException(status_code=int(result.get("status") or 502), detail=result)
-    return result["data"]
+    return _unwrap_proxy_result(result)
 
 
 @router.post("/v1/embeddings")
@@ -70,11 +78,7 @@ def embeddings(
 ) -> dict[str, Any]:
     svc = _service(authorization, x_keyharbor_service)
     result = proxy.embeddings(svc, body.model_dump())
-    if result.get("status") == 429:
-        raise HTTPException(status_code=429, detail=result)
-    if not result.get("ok"):
-        raise HTTPException(status_code=int(result.get("status") or 502), detail=result)
-    return result["data"]
+    return _unwrap_proxy_result(result)
 
 
 @router.post("/tokens")
@@ -82,12 +86,6 @@ def mint_token(
     body: MintIn,
     x_keyharbor_mint: str | None = Header(default=None, alias="X-KeyHarbor-Mint"),
 ) -> dict[str, Any]:
-    import hashlib
-    import hmac
-    import os
-
-    from app.config import get_settings
-
     settings = get_settings()
     expect = (os.environ.get("NANO_SANDBOX_KEYHARBOR_MINT") or "").strip()
     if not expect:

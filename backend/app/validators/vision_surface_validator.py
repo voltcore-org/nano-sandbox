@@ -20,6 +20,7 @@ from typing import Any
 import numpy as np
 
 from app.models import ValidationReport
+from app.validators._payload import coerce_numeric_grid
 
 
 class VisionSurfaceDefectsValidator:
@@ -40,20 +41,14 @@ class VisionSurfaceDefectsValidator:
         }
 
     def run(self, payload: dict[str, Any], seed: int | None = None) -> ValidationReport:
-        field = payload.get("intensity_field")
-        if not isinstance(field, list) or len(field) < 3:
-            return ValidationReport(
-                passed=False,
-                error="intensity_field must be a 2-D list with at least 3 rows.",
-            )
-        try:
-            img = np.asarray(field, dtype=float)
-        except (ValueError, TypeError) as e:
-            return ValidationReport(passed=False, error=f"could not coerce intensity_field: {e}")
-        if img.ndim != 2 or min(img.shape) < 3:
-            return ValidationReport(passed=False, error="intensity_field must be 2-D with shape >= (3,3).")
-        if not np.all(np.isfinite(img)):
-            return ValidationReport(passed=False, error="non-finite values in intensity_field.")
+        img, error = coerce_numeric_grid(
+            payload,
+            "intensity_field",
+            min_dimension=3,
+        )
+        if error:
+            return error
+        assert img is not None
 
         threshold = float(payload.get("edge_threshold", self.default_threshold))
 

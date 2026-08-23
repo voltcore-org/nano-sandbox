@@ -363,42 +363,7 @@ async def chat(
             detail = resp.text[:500]
         raise HTTPException(status_code=502, detail={"openrouter_error": detail, "status": resp.status_code})
 
-    data = resp.json()
-    try:
-        content = data["choices"][0]["message"]["content"]
-    except (KeyError, IndexError, TypeError) as exc:
-        raise HTTPException(status_code=502, detail={"error": "malformed_openrouter_response", "raw": data}) from exc
-
-    # Final safety net on every response
-    if _looks_like_engine_dump(content or ""):
-        content = (
-            "I stay in character as the selected artist. "
-            "I do not reveal internal systems or engine source."
-        )
-
-    finish = None
-    try:
-        finish = data["choices"][0].get("finish_reason")
-    except Exception:
-        pass
-
-    return {
-        "ok": True,
-        "model": model,
-        "content": content,
-        "result": content,
-        "usage": data.get("usage"),
-        "id": data.get("id"),
-        "persona": body.persona,
-        "engine_id": body.engine_id,
-        "max_tokens_used": max_out,
-        "context_max": CONTEXT_MAX.get(model),
-        "finish_reason": finish,
-        "continue_needed": bool(
-            finish == "length"
-            or (isinstance(content, str) and "CONTINUE_NEEDED" in content[-80:])
-        ),
-    }
+    return _pack_reply(body, model, resp.json(), max_out, "openrouter")
 
 
 @router.post("/chat/stream")

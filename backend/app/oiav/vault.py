@@ -2,37 +2,21 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 from typing import Any
 
+from app.common.hashing import (
+    canonical_json,
+    merkle_root as _merkle_root,
+    sha256_hex,
+)
 
-def _canonical(obj: Any) -> str:
-    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
-
-def sha256_hex(data: str | bytes) -> str:
-    if isinstance(data, str):
-        data = data.encode("utf-8")
-    return hashlib.sha256(data).hexdigest()
+_canonical = canonical_json
 
 
 def merkle_root(leaves: list[str]) -> str:
     """Merkle root over hex leaf hashes; empty → zero hash."""
-    if not leaves:
-        return sha256_hex("")
-    layer = [sha256_hex(x) if len(x) != 64 or any(c not in "0123456789abcdef" for c in x.lower()) else x.lower()
-             for x in leaves]
-    # Normalize: always hash leaf content strings first for consistency
-    layer = [sha256_hex(x) for x in leaves]
-    while len(layer) > 1:
-        nxt: list[str] = []
-        for i in range(0, len(layer), 2):
-            left = layer[i]
-            right = layer[i + 1] if i + 1 < len(layer) else left
-            nxt.append(sha256_hex(left + right))
-        layer = nxt
-    return layer[0]
+    return _merkle_root(leaves, hash_leaves=True)
 
 
 def build_ip_package(payload: dict[str, Any], sealed_at: float) -> dict[str, Any]:
