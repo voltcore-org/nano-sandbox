@@ -1,6 +1,9 @@
+import urllib.error
+from unittest.mock import Mock
+
 from fastapi.testclient import TestClient
 
-from app.keyharbor import bucket, crypto, tokens, vault
+from app.keyharbor import bucket, crypto, proxy, tokens, vault
 from app.keyharbor.audit import recent, record
 from app.main import app
 
@@ -74,3 +77,30 @@ def test_does_not_import_engines():
     import app.keyharbor.proxy as p
     import app.keyharbor.vault as v
     assert "usse" not in dir(p) and "nase" not in dir(v)
+
+
+def test_proxy_transport_failures_are_structured_and_audited(monkeypatch):
+    for failure, status in (
+        (urllib.error.URLError("dns failed"), 502),
+        (TimeoutError("timed out"), 504),
+    ):
+        bucket.reset()
+        vault.init_vault("transport-test", ["test-key"])
+        audit_record = Mock()
+        monkeypatch.setattr(proxy.audit, "record", audit_record)
+
+        def fail_urlopen(*_args, **_kwargs):
+            raise failure
+
+        monkeypatch.setattr(proxy.urllib.request, "urlopen", fail_urlopen)
+        result = proxy.forward(
+            service="studio",
+            path="/chat/completions",
+            payload={"model": "test"},
+        )
+
+        assert result["ok"] is False
+        assert result["status"] == status
+        assert result["error"] == "upstream"
+        assert audit_record.call_count == 1
+        assert audit_record.call_args.kwargs["status"] == status

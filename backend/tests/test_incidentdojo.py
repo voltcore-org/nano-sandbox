@@ -2,6 +2,7 @@ from fastapi.testclient import TestClient
 
 from app.incidentdojo.crypto import origin_hash, proofpatch_commit_sha
 from app.incidentdojo.embeddings import cosine_distance, hash_embedding
+from app.incidentdojo.store import _parse_vec
 from app.main import app
 
 client = TestClient(app)
@@ -72,3 +73,7 @@ def test_engines_not_imported_by_incidentdojo():
     import app.incidentdojo.store as st
     import app.incidentdojo.hooks as hooks
     assert "usse" not in dir(st) and "nase" not in dir(hooks)
+
+
+def test_parse_vec_malformed_stored_value_returns_empty():
+    assert _parse_vec("[not-a-number]") == []

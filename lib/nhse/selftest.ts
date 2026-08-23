@@ -454,6 +454,19 @@ const CASES: Case[] = [
     },
   },
   {
+    id: "run-05",
+    category: "Runtime adapter",
+    name: "A throwing exported entry function reports a failed run",
+    async run() {
+      const result = await runLiveModule({
+        entry: "a.js",
+        files: { "a.js": 'module.exports = function () { throw new Error("entry boom") }' },
+      })
+      assert(!result.ok && /entry boom/.test(result.error ?? ""), `throwing entry succeeded: ${result.error}`)
+      return "entry exception propagated"
+    },
+  },
+  {
     id: "snap-01",
     category: "Snapshot export",
     name: "Exported habitat re-materializes byte-identically elsewhere",

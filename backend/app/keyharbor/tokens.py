@@ -41,7 +41,7 @@ def verify(token: str | None) -> str | None:
         svc, exp_s, _nonce = payload.split(":", 2)
         if int(exp_s) < int(time.time()):
             return None
-    except Exception:
+    except ValueError:
         return None
     return svc
 
