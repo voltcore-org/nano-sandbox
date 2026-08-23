@@ -42,10 +42,10 @@ class SolderBridgeInspectionValidator:
         }
 
     def run(self, payload: dict[str, Any], seed: int | None = None) -> ValidationReport:
-        G, error = coerce_numeric_grid(payload, "pad_grid")
-        if error:
-            return error
-        assert G is not None
+        result = coerce_numeric_grid(payload, "pad_grid")
+        if isinstance(result, ValidationReport):
+            return result
+        G = result
 
         bridge_thr = float(payload.get("bridge_threshold", self.bridge_threshold))
         cold_thr = float(payload.get("cold_joint_threshold", self.cold_joint_threshold))
@@ -60,7 +60,7 @@ class SolderBridgeInspectionValidator:
                 return ValidationReport(passed=False, error="pad_labels shape must match pad_grid.")
         else:
             # Auto-label: connected components of cells above cold_thr via simple flood
-            L = self._label_components(G > cold_thr)
+            L = label_components(G > cold_thr)[0]
 
         # Bridge detection: high-intensity cells whose 4-neighbours belong to >=2 distinct pad IDs
         bridges = 0
@@ -115,8 +115,3 @@ class SolderBridgeInspectionValidator:
             findings=findings,
             details={"bridge_coords": bridge_coords},
         )
-
-    @staticmethod
-    def _label_components(mask: np.ndarray) -> np.ndarray:
-        """Simple 4-connected component labelling."""
-        return label_components(mask)[0]

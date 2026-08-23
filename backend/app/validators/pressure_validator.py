@@ -14,8 +14,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import numpy as np
-
 from app.models import ValidationReport
 from app.validators._payload import coerce_increasing_series, least_squares_slope
 
@@ -46,10 +44,10 @@ class BarometricPressureValidator:
         }
 
     def run(self, payload: dict[str, Any], seed: int | None = None) -> ValidationReport:
-        t, p, error = coerce_increasing_series(payload, "pressures")
-        if error:
-            return error
-        assert t is not None and p is not None
+        result = coerce_increasing_series(payload, "pressures")
+        if isinstance(result, ValidationReport):
+            return result
+        t, p = result
 
         loss_limit = float(payload.get("loss_rate_limit", self.default_loss_rate_limit))
         min_p = float(payload.get("min_pressure", self.default_min_pressure))

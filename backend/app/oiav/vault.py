@@ -4,19 +4,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.common.hashing import (
-    canonical_json,
-    merkle_root as _merkle_root,
-    sha256_hex,
-)
-
-
-_canonical = canonical_json
+from app.common import hashing
+from app.common.hashing import canonical_json, sha256_hex
 
 
 def merkle_root(leaves: list[str]) -> str:
     """Merkle root over hex leaf hashes; empty → zero hash."""
-    return _merkle_root(leaves, hash_leaves=True)
+    return hashing.merkle_root(leaves, hash_leaves=True)
 
 
 def build_ip_package(payload: dict[str, Any], sealed_at: float) -> dict[str, Any]:
@@ -36,7 +30,7 @@ def build_ip_package(payload: dict[str, Any], sealed_at: float) -> dict[str, Any
         name = str(item.get("name", f"asset-{i}"))
         content = item.get("content", "")
         if not isinstance(content, str):
-            content = _canonical(content)
+            content = canonical_json(content)
         content_hash = sha256_hex(content)
         leaves.append(content_hash)
         normalized_assets.append({
@@ -58,7 +52,7 @@ def build_ip_package(payload: dict[str, Any], sealed_at: float) -> dict[str, Any
             "business_loan_packet": asset_type in ("business", "mixed"),
         },
     }
-    body_canonical = _canonical(body)
+    body_canonical = canonical_json(body)
     package_hash = sha256_hex(body_canonical)
     root = merkle_root(leaves) if leaves else package_hash
 

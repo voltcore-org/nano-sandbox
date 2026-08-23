@@ -41,10 +41,10 @@ class ThermalGradientValidator:
         }
 
     def run(self, payload: dict[str, Any], seed: int | None = None) -> ValidationReport:
-        T, error = coerce_numeric_grid(payload, "temperature_field")
-        if error:
-            return error
-        assert T is not None
+        result = coerce_numeric_grid(payload, "temperature_field")
+        if isinstance(result, ValidationReport):
+            return result
+        T = result
 
         dx = float(payload.get("dx", 1.0))
         dy = float(payload.get("dy", 1.0))

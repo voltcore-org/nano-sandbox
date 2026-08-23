@@ -47,17 +47,17 @@ class UVLuminescenceValidator:
         }
 
     def run(self, payload: dict[str, Any], seed: int | None = None) -> ValidationReport:
-        U, error = coerce_numeric_grid(payload, "uv_field")
-        if error:
-            return error
-        assert U is not None
+        result = coerce_numeric_grid(payload, "uv_field")
+        if isinstance(result, ValidationReport):
+            return result
+        U = result
 
         thr = float(payload.get("intensity_threshold", self.default_intensity_thr))
         max_area = int(payload.get("max_blob_area", self.default_max_blob_area))
         max_peak = float(payload.get("max_peak_intensity", self.default_max_peak))
 
         mask = U >= thr
-        labels, blob_count = self._label(mask)
+        labels, blob_count = label_components(mask)
         oversized = 0
         hot_blobs = 0
         blob_stats: list[dict[str, Any]] = []
@@ -110,7 +110,3 @@ class UVLuminescenceValidator:
             findings=findings,
             details={"blob_stats": blob_stats},
         )
-
-    @staticmethod
-    def _label(mask: np.ndarray) -> tuple[np.ndarray, int]:
-        return label_components(mask)

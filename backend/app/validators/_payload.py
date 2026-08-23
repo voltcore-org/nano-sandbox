@@ -16,44 +16,40 @@ def coerce_numeric_grid(
     key: str,
     *,
     min_dimension: int = 2,
-    row_error: str | None = None,
-    shape_error: str | None = None,
-) -> tuple[np.ndarray | None, ValidationReport | None]:
+) -> np.ndarray | ValidationReport:
     value = payload.get(key)
     if not isinstance(value, list) or len(value) < min_dimension:
-        return None, ValidationReport(
+        return ValidationReport(
             passed=False,
-            error=row_error
-            or f"{key} must be a 2-D list with at least {min_dimension} rows.",
+            error=f"{key} must be a 2-D list with at least {min_dimension} rows.",
         )
     try:
         array = np.asarray(value, dtype=float)
     except (ValueError, TypeError) as exc:
-        return None, ValidationReport(passed=False, error=f"could not coerce {key}: {exc}")
+        return ValidationReport(passed=False, error=f"could not coerce {key}: {exc}")
     if array.ndim != 2 or min(array.shape) < min_dimension:
-        return None, ValidationReport(
+        return ValidationReport(
             passed=False,
-            error=shape_error
-            or f"{key} must be 2-D with shape >= ({min_dimension},{min_dimension}).",
+            error=f"{key} must be 2-D with shape >= ({min_dimension},{min_dimension}).",
         )
     if not np.all(np.isfinite(array)):
-        return None, ValidationReport(passed=False, error=f"non-finite values in {key}.")
-    return array, None
+        return ValidationReport(passed=False, error=f"non-finite values in {key}.")
+    return array
 
 
 def coerce_increasing_series(
     payload: dict[str, Any],
     value_key: str,
-) -> tuple[np.ndarray | None, np.ndarray | None, ValidationReport | None]:
+) -> tuple[np.ndarray, np.ndarray] | ValidationReport:
     times = payload.get("times")
     values = payload.get(value_key)
     if not isinstance(times, list) or not isinstance(values, list):
-        return None, None, ValidationReport(
+        return ValidationReport(
             passed=False,
             error=f"times and {value_key} must be lists of numbers.",
         )
     if len(times) < 2 or len(times) != len(values):
-        return None, None, ValidationReport(
+        return ValidationReport(
             passed=False,
             error=f"times and {value_key} must have equal length >= 2.",
         )
@@ -61,18 +57,18 @@ def coerce_increasing_series(
         t = np.asarray(times, dtype=float)
         values_array = np.asarray(values, dtype=float)
     except (ValueError, TypeError) as exc:
-        return None, None, ValidationReport(passed=False, error=f"could not coerce series: {exc}")
+        return ValidationReport(passed=False, error=f"could not coerce series: {exc}")
     if not np.all(np.isfinite(t)) or not np.all(np.isfinite(values_array)):
-        return None, None, ValidationReport(
+        return ValidationReport(
             passed=False,
             error=f"non-finite values in times or {value_key}.",
         )
     if np.any(np.diff(t) <= 0):
-        return None, None, ValidationReport(
+        return ValidationReport(
             passed=False,
             error="times must be strictly increasing.",
         )
-    return t, values_array, None
+    return t, values_array
 
 
 def least_squares_slope(times: np.ndarray, values: np.ndarray) -> float:
@@ -107,25 +103,16 @@ def label_components(mask: np.ndarray) -> tuple[np.ndarray, int]:
 
 def attestation_freshness(
     payload: dict[str, Any],
-) -> tuple[float, ValidationReport | None]:
+) -> tuple[float, str, ValidationReport | None]:
     now = float(payload["now"]) if payload.get("now") is not None else time.time()
     delta = float(payload.get("delta_seconds", DEFAULT_DELTA_SECONDS))
     att_ok, reason = check_attestation_freshness(
         payload.get("attestation_timestamp"), now, delta
     )
     if not att_ok:
-        return now, ValidationReport(
+        return now, reason, ValidationReport(
             passed=False,
             error=f"NASE attestation-freshness failed: {reason}",
             findings=[reason],
         )
-    return now, None
-
-
-def attestation_reason(payload: dict[str, Any], now: float) -> str:
-    _, reason = check_attestation_freshness(
-        payload.get("attestation_timestamp"),
-        now,
-        float(payload.get("delta_seconds", DEFAULT_DELTA_SECONDS)),
-    )
-    return reason
+    return now, reason, None

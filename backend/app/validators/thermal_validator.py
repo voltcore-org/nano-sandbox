@@ -49,14 +49,10 @@ class ThermalDissipationValidator:
         }
 
     def run(self, payload: dict[str, Any], seed: int | None = None) -> ValidationReport:
-        T, error = coerce_numeric_grid(
-            payload,
-            "temperature_field",
-            shape_error="temperature_field must be 2-D with shape >= (2,2).",
-        )
-        if error:
-            return error
-        assert T is not None
+        result = coerce_numeric_grid(payload, "temperature_field")
+        if isinstance(result, ValidationReport):
+            return result
+        T = result
 
         alpha = float(payload.get("alpha", self.default_alpha))
         steps = int(payload.get("steps", self.default_steps))

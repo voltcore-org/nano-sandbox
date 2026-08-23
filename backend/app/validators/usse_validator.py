@@ -16,7 +16,7 @@ from typing import Any
 
 from app.models import ValidationReport
 from app.usse.stress import compute_digital_load, compute_physical_stress, fuse_failure_risk
-from app.validators._payload import attestation_freshness, attestation_reason
+from app.validators._payload import attestation_freshness
 
 
 class USSEValidator:
@@ -53,11 +53,9 @@ class USSEValidator:
         }
 
     def run(self, payload: dict[str, Any], seed: int | None = None) -> ValidationReport:
-        now, attestation_error = attestation_freshness(payload)
+        now, att_reason, attestation_error = attestation_freshness(payload)
         if attestation_error:
             return attestation_error
-        att_reason = attestation_reason(payload, now)
-        att_ok = True
 
         mode = str(payload.get("mode", "unified")).lower()
         physical = compute_physical_stress(payload) if mode in ("physical", "unified") else {
@@ -72,7 +70,7 @@ class USSEValidator:
         fused = fuse_failure_risk(physical, digital, weights)
 
         risk = fused["failure_risk"]
-        passed = risk < self.fail_risk_threshold and att_ok
+        passed = risk < self.fail_risk_threshold
         findings = [
             att_reason,
             f"mode={mode}",

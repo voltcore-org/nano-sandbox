@@ -41,14 +41,14 @@ class VisionSurfaceDefectsValidator:
         }
 
     def run(self, payload: dict[str, Any], seed: int | None = None) -> ValidationReport:
-        img, error = coerce_numeric_grid(
+        result = coerce_numeric_grid(
             payload,
             "intensity_field",
             min_dimension=3,
         )
-        if error:
-            return error
-        assert img is not None
+        if isinstance(result, ValidationReport):
+            return result
+        img = result
 
         threshold = float(payload.get("edge_threshold", self.default_threshold))
 

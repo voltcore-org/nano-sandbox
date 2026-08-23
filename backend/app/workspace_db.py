@@ -10,6 +10,8 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
 from app.db import create_database_engine
+
+
 _lock = threading.Lock()
 _engine: Engine | None = None
 _is_pg = False
@@ -392,3 +394,4 @@ def put_user_settings(user_id: str, patch: dict[str, Any]) -> dict[str, Any]:
             },
         )
     return get_user_settings(user_id)
+

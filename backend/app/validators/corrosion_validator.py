@@ -15,8 +15,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import numpy as np
-
 from app.models import ValidationReport
 from app.validators._payload import coerce_increasing_series, least_squares_slope
 
@@ -42,10 +40,10 @@ class CorrosionOxidationValidator:
         }
 
     def run(self, payload: dict[str, Any], seed: int | None = None) -> ValidationReport:
-        t, h, error = coerce_increasing_series(payload, "thickness")
-        if error:
-            return error
-        assert t is not None and h is not None
+        result = coerce_increasing_series(payload, "thickness")
+        if isinstance(result, ValidationReport):
+            return result
+        t, h = result
 
         rate_limit = float(payload.get("rate_limit", self.default_rate_limit))
         min_h = float(payload.get("min_thickness", self.default_min_thickness))
