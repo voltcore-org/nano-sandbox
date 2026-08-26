@@ -17,7 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
 from app.orchestrator import jobs as job_store
-from app.routers import health, jobs, validators, nase, openrouter_llm, shares, search, media, workspace, auth, proofpatch, incidentdojo, scopeshield, keyharbor
+from app.routers import health, jobs, validators, nase, openrouter_llm, shares, search, media, workspace, auth, proofpatch, incidentdojo, scopeshield, keyharbor, billing
 from app.nase.vault_db import init_engine
 
 settings = get_settings()
@@ -41,6 +41,13 @@ try:
 except Exception as _ws_init_exc:  # noqa: BLE001
     import logging
     logging.getLogger("workspace").error("workspace_db init failed: %s", _ws_init_exc)
+
+try:
+    from app.billing_store import init_billing as _init_billing
+    _init_billing(settings.database_url)
+except Exception as _bill_init_exc:  # noqa: BLE001
+    import logging
+    logging.getLogger("billing").error("billing_store init failed: %s", _bill_init_exc)
 
 try:
     from app.incidentdojo.store import init_incidentdojo as _init_idojo
@@ -72,9 +79,9 @@ except Exception as _kh_exc:  # noqa: BLE001
     logging.getLogger("keyharbor").error("vault boot skipped: %s", _kh_exc)
 
 app = FastAPI(
-    title="nano-sandbox remote engine",
-    description="Optional remote validation engine for the NanoHabitat Sandbox Engine (NHSE).",
-    version="0.1.0",
+    title="VoltAegis remote engine",
+    description="Optional remote validation engine for VoltAegis / NHSE / NASE.",
+    version="0.2.0",
 )
 
 allow_origins = ["*"] if settings.cors_allow_origins.strip() == "*" else [
@@ -103,3 +110,4 @@ app.include_router(proofpatch.router)
 app.include_router(incidentdojo.router)
 app.include_router(scopeshield.router)
 app.include_router(keyharbor.router)
+app.include_router(billing.router)
