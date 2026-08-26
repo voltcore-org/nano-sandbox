@@ -1,4 +1,4 @@
-"""Runtime configuration for nano-sandbox / NASE / AetherForge.
+"""Runtime configuration for nano-sandbox / NASE / VoltAegis.
 
 Supabase (project ref sujvxxrwjqsziswuazwm):
   Set NANO_SANDBOX_DATABASE_URL to a SQLAlchemy URL, e.g.:
@@ -52,7 +52,6 @@ class Settings(BaseSettings):
     job_memory_limit_bytes: int = 512 * 1024 * 1024
     max_retained_jobs: int = 500
 
-    # Resolved at settings construction from env (see _default_database_url).
     database_url: str = _default_database_url()
     database_read_url: str | None = None
 
@@ -66,23 +65,19 @@ class Settings(BaseSettings):
     hmac_rotation_seconds: float = 3600.0
     hmac_grace_seconds: float = 300.0
 
-    # OpenRouter — NEVER commit the real key. Set NANO_SANDBOX_OPENROUTER_API_KEY
-    # or OPENROUTER_API_KEY in the Render/host environment.
     openrouter_api_key: str = ""
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
     openrouter_default_model: str = "google/gemma-4-26b-a4b-it:free"
     openrouter_http_referer: str = "https://dominiccalandro1991-byte.github.io/nano-sandbox/"
-    openrouter_app_title: str = "AetherForge"
+    openrouter_app_title: str = "VoltAegis"
 
     supabase_project_ref: str = SUPABASE_PROJECT_REF
     supabase_host: str = SUPABASE_HOST
 
-    # Supabase Auth (public URL + anon key safe for client; service role server-only)
     supabase_url: str = f"https://{SUPABASE_HOST}"
     supabase_anon_key: str = ""
     supabase_service_role_key: str = ""
 
-    # Stripe (always prefer sk_test_ / pk_test_ until explicit live go-live)
     stripe_secret_key: str = ""
     stripe_publishable_key: str = ""
     stripe_webhook_secret: str = ""
@@ -93,8 +88,6 @@ class Settings(BaseSettings):
     proofpatch_allowed_repos: str = "dominiccalandro1991-byte/nano-sandbox"
     proofpatch_timeout_seconds: float = 90.0
 
-    # HTTP ingest to CausalRail (separate product / separate DB). NEVER a postgres URI.
-    # Empty string disables. Default is the live CausalRail API.
     causalrail_ingest_url: str = "https://causalrail-api.onrender.com/api/ingest"
 
     incidentdojo_enabled: bool = True
@@ -115,7 +108,6 @@ def get_settings() -> Settings:
 
 
 def resolved_openrouter_key(settings: Settings | None = None) -> str:
-    """Resolve API key from Settings or unprefixed OPENROUTER_API_KEY env."""
     s = settings or get_settings()
     key = (s.openrouter_api_key or "").strip()
     if key:
