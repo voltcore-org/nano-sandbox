@@ -1,8 +1,8 @@
 {
   "name": "nano-sandbox",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Ultimate Fix-It / NanoHabitat Sandbox Engine (NHSE) + NASE — dual-target (static web + Capacitor native)",
+  "description": "VoltAegis — NHSE + NASE dual-target (static web + Capacitor native)",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
