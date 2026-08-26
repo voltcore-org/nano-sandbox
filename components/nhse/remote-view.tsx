@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { ActionButton, EmptyState, Metric, Panel, Row, Tag } from "./primitives"
 import { formatMs, formatWhen } from "@/lib/nhse/format"
+import { fetchEntitlement } from "@/lib/nhse/account"
 import {
   checkRemoteHealth,
   getRemoteEngineUrl,
@@ -101,6 +102,11 @@ export function RemoteView() {
 
   async function handleSubmit() {
     if (!configuredUrl || !selectedValidator) return
+    const entitlement = await fetchEntitlement()
+    if (!entitlement.enginesUnlocked) {
+      setLastError("Remote engines are locked on the free tier. Open Account to start a 14-day trial.")
+      return
+    }
     let parsedPayload: Record<string, unknown>
     try {
       parsedPayload = payloadText.trim() ? JSON.parse(payloadText) : {}
