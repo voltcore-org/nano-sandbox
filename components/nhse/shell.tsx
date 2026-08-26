@@ -13,6 +13,7 @@ import {
   Terminal,
   Info,
   MessageSquare,
+  UserCircle,
 } from "lucide-react"
 import { EngineProvider, useEngine, useEngineQuery } from "./engine-context"
 import { CapacityView } from "./capacity-view"
@@ -25,6 +26,7 @@ import { SearchView } from "./search-view"
 import { VerifyView } from "./verify-view"
 import { SecurityView } from "./security-view"
 import { ChatView } from "./chat-view"
+import { AccountView } from "./account-view"
 import { formatBytes, shortHash } from "@/lib/nhse/format"
 import { cn } from "@/lib/utils"
 
@@ -40,6 +42,7 @@ type TabId =
   | "remote"
   | "security"
   | "chat"
+  | "account"
 
 type HubDef = {
   id: string
@@ -48,20 +51,17 @@ type HubDef = {
   tabs: { id: TabId; label: string; does: string; icon: typeof Boxes }[]
 }
 
-/**
- * Navigation is organized so each hub answers “what is this for?”
- * and each tab answers “what does this button do?”
- */
 const HUBS: HubDef[] = [
   {
     id: "start",
     label: "Start here",
-    blurb: "Orientation and your project habitats",
+    blurb: "Orientation, habitats, and your account",
     tabs: [
-      { id: "overview", label: "Overview", does: "What this app is and how the pieces fit", icon: Info },
+      { id: "overview", label: "Overview", does: "What VoltAegis is and how the pieces fit", icon: Info },
       { id: "habitats", label: "Habitats", does: "Create / select a project container", icon: Boxes },
       { id: "files", label: "Files", does: "Browse content-addressed files in the habitat", icon: FileCode2 },
       { id: "search", label: "Search", does: "Find habitats and content by text", icon: Search },
+      { id: "account", label: "Account", does: "Sign in, 14-day trial, subscription state", icon: UserCircle },
     ],
   },
   {
@@ -94,17 +94,17 @@ function OverviewPanel() {
     <div className="flex flex-col gap-3 py-1">
       <section className="rounded-lg border border-border bg-card p-3">
         <div className="flex items-start justify-between gap-2">
-          <h2 className="font-mono text-[12px] font-semibold tracking-tight">Ultimate Fix-It / NHSE + NASE</h2>
+          <h2 className="font-mono text-[12px] font-semibold tracking-tight">VoltAegis / NHSE + NASE</h2>
           <span className="shrink-0 rounded border border-primary/40 bg-primary/10 px-1.5 py-0.5 font-mono text-[9px] text-primary">
-            BUILD NASE-UI-20260812
+            BUILD VA-20260825
           </span>
         </div>
         <p className="mt-2 text-[12px] leading-relaxed text-muted-foreground">
-          This is a <span className="text-foreground">content-addressed sandbox</span> for project
-          habitats plus a suite of <span className="text-foreground">diagnostic engines</span> and the
-          <span className="text-foreground"> NanoAegis (NASE)</span> security formal core.
-          Everything below is client-side storage (IndexedDB for binaries, localStorage for small
-          metadata) unless you point Remote at a backend.
+          A <span className="text-foreground">content-addressed sandbox</span> for project habitats,
+          a suite of <span className="text-foreground">diagnostic engines</span>, and the{" "}
+          <span className="text-foreground">NanoAegis (NASE)</span> security formal core. On-device
+          storage uses IndexedDB for binaries and localStorage for small metadata. Remote engines
+          are optional and follow trial / Pro when Stripe is configured.
         </p>
       </section>
       <section className="rounded-lg border border-border bg-card p-3">
@@ -113,25 +113,22 @@ function OverviewPanel() {
         </h3>
         <ol className="mt-2 list-decimal space-y-2 pl-4 text-[12px] leading-snug text-muted-foreground">
           <li>
-            <span className="text-foreground">Habitats</span> — pick or create the project container
-            you want to work in.
+            <span className="text-foreground">Habitats</span> — pick or create the project container.
           </li>
           <li>
-            <span className="text-foreground">Files / Search</span> — inspect what is stored; hashes
+            <span className="text-foreground">Files / Search</span> — inspect stored content; hashes
             are the source of truth.
           </li>
           <li>
-            <span className="text-foreground">Remote jobs</span> — run any of the 25 engines
-            (thermal, geometry, repair planning, <span className="font-mono">nase-aegis</span>, …)
-            by pasting a JSON payload.
+            <span className="text-foreground">Account</span> — optional sign-in. Local engines stay
+            free; remote jobs honor trial / Pro.
           </li>
           <li>
-            <span className="text-foreground">NASE</span> — read how the security agents work; then
-            exercise attestation-freshness via Remote.
+            <span className="text-foreground">Remote jobs</span> — run any of the 25 engines by
+            pasting a JSON payload.
           </li>
           <li>
-            <span className="text-foreground">Graph / Capacity</span> — see structure and how much
-            storage the sandbox is using.
+            <span className="text-foreground">NASE</span> — security agents, then attestation via Remote.
           </li>
         </ol>
       </section>
@@ -142,7 +139,7 @@ function OverviewPanel() {
         <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
           Diagnostic engines live in the backend registry and appear under{" "}
           <span className="text-foreground">Remote</span>. Categories include physics soft-body,
-          multi-agent, TCC/CDEM/RTE repair stack, thermal & optical suites, chemical/fluid,
+          multi-agent, TCC/CDEM/RTE repair stack, thermal &amp; optical suites, chemical/fluid,
           geometry tolerance, causal fusion, and <span className="text-foreground">NASE</span>{" "}
           security formal core.
         </p>
@@ -196,7 +193,7 @@ function ShellBody() {
         <div className="mx-auto flex w-full max-w-2xl items-center justify-between gap-3 px-4 py-2.5">
           <div className="flex min-w-0 flex-col">
             <h1 className="font-mono text-[13px] font-semibold tracking-tight">
-              Ultimate Fix-It<span className="text-primary"> / </span>
+              VoltAegis<span className="text-primary"> / </span>
               <span className="text-muted-foreground">
                 {active ? active.name : engine ? "no habitat" : "booting"}
               </span>
@@ -234,6 +231,8 @@ function ShellBody() {
           </p>
         ) : tab === "overview" ? (
           <OverviewPanel />
+        ) : tab === "account" ? (
+          <AccountView />
         ) : tab === "habitats" ? (
           <HabitatsView activeId={activeId} onSelect={setActiveId} />
         ) : tab === "search" ? (

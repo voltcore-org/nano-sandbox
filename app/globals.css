@@ -41,37 +41,37 @@
 }
 
 /*
- * NanoHabitat instrument palette — 5 colors total.
- *   1 brand  : signal amber      (--primary)
- *   3 neutral: void / panel / bone
- *   1 accent : fault red         (--destructive)
+ * VoltAegis palette — void black / aether cyan / living gold.
+ *   background : #0B0F14
+ *   primary    : #00F0FF
+ *   gold       : #FFB800 (chart-1 / ring companion)
  */
 :root {
   color-scheme: dark;
-  --background: oklch(0.158 0.008 264);
-  --foreground: oklch(0.93 0.012 85);
-  --card: oklch(0.208 0.009 264);
-  --card-foreground: oklch(0.93 0.012 85);
-  --popover: oklch(0.208 0.009 264);
-  --popover-foreground: oklch(0.93 0.012 85);
-  --primary: oklch(0.79 0.142 72);
-  --primary-foreground: oklch(0.19 0.03 72);
-  --secondary: oklch(0.255 0.009 264);
-  --secondary-foreground: oklch(0.93 0.012 85);
-  --muted: oklch(0.243 0.008 264);
-  --muted-foreground: oklch(0.665 0.014 264);
-  --accent: oklch(0.28 0.012 264);
-  --accent-foreground: oklch(0.93 0.012 85);
-  --destructive: oklch(0.63 0.185 26);
-  --destructive-foreground: oklch(0.97 0.01 85);
-  --border: oklch(1 0 0 / 11%);
-  --input: oklch(1 0 0 / 14%);
-  --ring: oklch(0.79 0.142 72 / 55%);
-  --chart-1: oklch(0.79 0.142 72);
-  --chart-2: oklch(0.665 0.014 264);
-  --chart-3: oklch(0.5 0.012 264);
-  --chart-4: oklch(0.37 0.01 264);
-  --chart-5: oklch(0.63 0.185 26);
+  --background: #0B0F14;
+  --foreground: #E8EEF4;
+  --card: #121821;
+  --card-foreground: #E8EEF4;
+  --popover: #121821;
+  --popover-foreground: #E8EEF4;
+  --primary: #00F0FF;
+  --primary-foreground: #0B0F14;
+  --secondary: #1A222C;
+  --secondary-foreground: #E8EEF4;
+  --muted: #161C24;
+  --muted-foreground: #8B97A6;
+  --accent: #1C2733;
+  --accent-foreground: #E8EEF4;
+  --destructive: #FF4D4D;
+  --destructive-foreground: #0B0F14;
+  --border: rgb(0 240 255 / 14%);
+  --input: rgb(0 240 255 / 16%);
+  --ring: rgb(255 184 0 / 55%);
+  --chart-1: #FFB800;
+  --chart-2: #00F0FF;
+  --chart-3: #8B97A6;
+  --chart-4: #1A222C;
+  --chart-5: #FF4D4D;
   --radius: 0.5rem;
 }
 
@@ -84,10 +84,8 @@
   }
   body {
     @apply bg-background text-foreground font-sans;
-    /* iOS: never bounce the shell; panels scroll instead. */
     overscroll-behavior-y: none;
   }
-  /* iOS Safari zooms any focused control under 16px. */
   input,
   textarea,
   select {
@@ -99,7 +97,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Panel scrollers: momentum on iOS, no visible track. */
 @utility scroll-panel {
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
