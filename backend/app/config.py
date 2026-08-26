@@ -1,4 +1,4 @@
-"""Runtime configuration for nano-sandbox / NASE.
+"""Runtime configuration for nano-sandbox / NASE / AetherForge.
 
 Supabase (project ref sujvxxrwjqsziswuazwm):
   Set NANO_SANDBOX_DATABASE_URL to a SQLAlchemy URL, e.g.:
@@ -8,6 +8,10 @@ Supabase (project ref sujvxxrwjqsziswuazwm):
 
 Evidence: host DNS Verified for sujvxxrwjqsziswuazwm.supabase.co.
 Password / full URI must come from environment (never commit secrets).
+
+Free-tier constraints (respected by design):
+  Supabase Free: 50k MAU, 500 MB DB, 1 GB storage, 5 GB egress, 2 free projects, 7-day inactivity pause.
+  Stripe: always start in Test mode (zero cost). Live keys only after explicit go-live.
 """
 from __future__ import annotations
 
@@ -68,10 +72,22 @@ class Settings(BaseSettings):
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
     openrouter_default_model: str = "google/gemma-4-26b-a4b-it:free"
     openrouter_http_referer: str = "https://dominiccalandro1991-byte.github.io/nano-sandbox/"
-    openrouter_app_title: str = "Voltage Cipher Studio"
+    openrouter_app_title: str = "AetherForge"
 
     supabase_project_ref: str = SUPABASE_PROJECT_REF
     supabase_host: str = SUPABASE_HOST
+
+    # Supabase Auth (public URL + anon key safe for client; service role server-only)
+    supabase_url: str = f"https://{SUPABASE_HOST}"
+    supabase_anon_key: str = ""
+    supabase_service_role_key: str = ""
+
+    # Stripe (always prefer sk_test_ / pk_test_ until explicit live go-live)
+    stripe_secret_key: str = ""
+    stripe_publishable_key: str = ""
+    stripe_webhook_secret: str = ""
+    stripe_price_id: str = ""
+    stripe_trial_days: int = 14
 
     proofpatch_enabled: bool = True
     proofpatch_allowed_repos: str = "dominiccalandro1991-byte/nano-sandbox"
