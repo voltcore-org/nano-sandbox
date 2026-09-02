@@ -49,7 +49,10 @@ def emit(event_type: str, severity: str, payload: dict[str, Any] | None = None) 
                 EVENTS_URL,
                 data=body,
                 method="POST",
-                headers={"Content-Type": "application/json"},
+                headers={
+                    "Content-Type": "application/json",
+                    "User-Agent": "Mozilla/5.0 VOLTCORE-nano-sandbox",
+                },
             )
             urllib.request.urlopen(req, timeout=4).read()
         except (urllib.error.URLError, TimeoutError, Exception):
