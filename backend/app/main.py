@@ -12,8 +12,10 @@ service is never called -- NHSE is fully self-contained without it.
 """
 from __future__ import annotations
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+
+from app import voltcore_telemetry as voltcore_telemetry
 
 from app.config import get_settings
 from app.orchestrator import jobs as job_store
@@ -95,6 +97,24 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def voltcore_error_telemetry(request: Request, call_next):
+    try:
+        return await call_next(request)
+    except Exception as exc:  # noqa: BLE001
+        voltcore_telemetry.emit(
+            "runtime.error",
+            "error",
+            {"message": str(exc), "path": request.url.path, "surface": "backend"},
+        )
+        raise
+
+
+@app.on_event("startup")
+async def voltcore_boot_event() -> None:
+    voltcore_telemetry.emit("app.event", "info", {"status": "boot", "surface": "backend"})
 
 app.include_router(health.router)
 app.include_router(validators.router)
