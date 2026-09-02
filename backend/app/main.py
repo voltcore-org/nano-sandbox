@@ -104,6 +104,7 @@ async def voltcore_error_telemetry(request: Request, call_next):
     try:
         return await call_next(request)
     except Exception as exc:  # noqa: BLE001
+        voltcore_telemetry.note_error()
         voltcore_telemetry.emit(
             "runtime.error",
             "error",
@@ -114,7 +115,8 @@ async def voltcore_error_telemetry(request: Request, call_next):
 
 @app.on_event("startup")
 async def voltcore_boot_event() -> None:
-    voltcore_telemetry.emit("app.event", "info", {"status": "boot", "surface": "backend"})
+    voltcore_telemetry.emit("app.event", "info", voltcore_telemetry.health_payload({"status": "boot"}))
+    voltcore_telemetry.start_heartbeat()
 
 app.include_router(health.router)
 app.include_router(validators.router)
