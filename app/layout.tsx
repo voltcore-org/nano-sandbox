@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
+import { VoltcoreTelemetry } from './voltcore-telemetry'
 
 const FONT_UI_STACK =
   'ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, "Helvetica Neue", Arial, sans-serif'
@@ -44,7 +45,7 @@ export default function RootLayout({
       className="bg-background"
       style={{ ['--font-ui' as string]: FONT_UI_STACK, ['--font-code' as string]: FONT_CODE_STACK }}
     >
-      <body className="antialiased">{children}</body>
+      <body className="antialiased"><VoltcoreTelemetry />{children}</body>
     </html>
   )
 }
