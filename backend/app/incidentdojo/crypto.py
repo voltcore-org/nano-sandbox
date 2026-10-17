@@ -22,5 +22,5 @@ def as_uuid(value: str | None, *, fallback_key: str = "") -> str:
     raw = (value or "").strip()
     try:
         return str(uuid.UUID(raw))
-    except Exception:
+    except (ValueError, AttributeError, TypeError):
         return str(uuid.uuid5(uuid.NAMESPACE_URL, fallback_key or raw or "incidentdojo:empty"))

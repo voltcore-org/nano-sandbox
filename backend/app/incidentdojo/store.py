@@ -93,24 +93,36 @@ def init_incidentdojo(database_url: str) -> None:
                 conn.execute(text("CREATE INDEX IF NOT EXISTS incidents_fingerprint_idx ON incidentdojo.incidents (fingerprint)"))
                 conn.execute(text("CREATE INDEX IF NOT EXISTS remediations_incident_idx ON incidentdojo.remediations (incident_id)"))
                 for tbl in ("incidentdojo.incidents", "incidentdojo.remediations"):
+                    stmt = f"ALTER TABLE {tbl} ENABLE ROW LEVEL SECURITY"
                     try:
-                        conn.execute(text(f"ALTER TABLE {tbl} ENABLE ROW LEVEL SECURITY"))
-                    except Exception:
-                        pass
+                        with conn.begin_nested():
+                            conn.execute(text(stmt))
+                    except Exception as exc:  # noqa: BLE001
+                        log.error(
+                            "IncidentDojo RLS statement failed: %s (%s: %s)",
+                            stmt,
+                            type(exc).__name__,
+                            exc,
+                        )
                 service = "current_user LIKE 'postgres%'"
                 for tbl, pname in (
                     ("incidentdojo.incidents", "incidentdojo_incidents_service"),
                     ("incidentdojo.remediations", "incidentdojo_remediations_service"),
                 ):
-                    try:
-                        conn.execute(text(f"DROP POLICY IF EXISTS {pname} ON {tbl}"))
-                        conn.execute(
-                            text(
-                                f"CREATE POLICY {pname} ON {tbl} FOR ALL USING ({service}) WITH CHECK ({service})"
+                    for stmt in (
+                        f"DROP POLICY IF EXISTS {pname} ON {tbl}",
+                        f"CREATE POLICY {pname} ON {tbl} FOR ALL USING ({service}) WITH CHECK ({service})",
+                    ):
+                        try:
+                            with conn.begin_nested():
+                                conn.execute(text(stmt))
+                        except Exception as exc:  # noqa: BLE001
+                            log.error(
+                                "IncidentDojo RLS statement failed: %s (%s: %s)",
+                                stmt,
+                                type(exc).__name__,
+                                exc,
                             )
-                        )
-                    except Exception:
-                        pass
             else:
                 conn.execute(
                     text(
@@ -290,26 +302,38 @@ def _parse_vec(raw: Any) -> list[float]:
     if raw is None:
         return []
     if isinstance(raw, list):
-        return [float(x) for x in raw]
+        try:
+            return [float(x) for x in raw]
+        except (TypeError, ValueError) as exc:
+            log.warning("Stored vector could not be parsed (%s)", type(exc).__name__)
+            return []
     if isinstance(raw, str):
         s = raw.strip()
         if not s:
             return []
-        if s[0] == "[":
-            try:
-                parsed = json.loads(s)
-                if isinstance(parsed, list):
-                    return [float(x) for x in parsed]
-            except Exception:
-                parts = s.strip("[]").split(",")
-                return [float(p) for p in parts if p.strip()]
         try:
             parsed = json.loads(s)
-            if isinstance(parsed, list):
-                return [float(x) for x in parsed]
-        except Exception:
+        except json.JSONDecodeError as exc:
+            if s[0] != "[":
+                log.warning("Stored vector could not be parsed (%s)", type(exc).__name__)
+                return []
+            parts = s.strip("[]").split(",")
+            try:
+                return [float(p) for p in parts if p.strip()]
+            except (TypeError, ValueError) as parse_exc:
+                log.warning("Stored vector could not be parsed (%s)", type(parse_exc).__name__)
+                return []
+        if not isinstance(parsed, list):
+            log.warning("Stored vector could not be parsed (TypeError)")
             return []
-    return []
+        try:
+            return [float(x) for x in parsed]
+        except (TypeError, ValueError) as exc:
+            log.warning("Stored vector could not be parsed (%s)", type(exc).__name__)
+            return []
+    else:
+        log.warning("Stored vector could not be parsed (TypeError)")
+        return []
 
 
 def _pick_best(vec: list[float], rows: Any) -> dict[str, Any] | None:

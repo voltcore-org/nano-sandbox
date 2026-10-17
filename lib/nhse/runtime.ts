@@ -103,7 +103,12 @@ self.onmessage = function (event) {
     if (exported && typeof exported === "object" && "result" in exported) {
       try { result = JSON.parse(JSON.stringify(exported.result)); } catch (error) { result = String(exported.result); }
     } else if (typeof exported === "function") {
-      try { result = JSON.parse(JSON.stringify(exported())); } catch (error) { result = null; }
+      var exportedResult = exported();
+      if (exportedResult === undefined || exportedResult === null) {
+        result = null;
+      } else {
+        try { result = JSON.parse(JSON.stringify(exportedResult)); } catch (error) { result = String(exportedResult); }
+      }
     }
     self.postMessage({ ok: true, logs: __logs, error: null, result: result, durationMs: Date.now() - started });
   } catch (error) {
@@ -191,6 +196,9 @@ export function runLiveModule(options: RunOptions): Promise<RunResult> {
       }
       worker.onerror = (event: ErrorEvent) => {
         finish(fail(event.message || "Runtime adapter raised an unrecoverable error."))
+      }
+      worker.onmessageerror = () => {
+        finish(fail("Runtime adapter could not deserialize a worker message."))
       }
       worker.postMessage({ entry, files })
     } catch (error) {

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import time
@@ -11,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 CONTRACT_DIR = Path(__file__).resolve().parent / "contracts"
+log = logging.getLogger("scopeshield")
 
 
 def load_contract(profile: str) -> dict[str, Any]:
@@ -56,8 +58,14 @@ def _ping(url: str, method: str, timeout_ms: int, bearer: str | None) -> dict[st
             return {"url": url, "ok": ok, "status": status, "reason": "ok" if ok else f"http_{status}"}
     except urllib.error.HTTPError as exc:
         return {"url": url, "ok": False, "status": exc.code, "reason": f"http_{exc.code}"}
-    except Exception:
-        return {"url": url, "ok": False, "status": None, "reason": "unreachable"}
+    except Exception as exc:  # noqa: BLE001
+        log.exception("Liveness probe failed for %s", url)
+        return {
+            "url": url,
+            "ok": False,
+            "status": None,
+            "reason": f"unreachable:{type(exc).__name__}",
+        }
 
 
 def validate(contract: dict[str, Any], env: dict[str, str] | None = None, *, skip_liveness: bool = False) -> dict[str, Any]:

@@ -1,21 +1,57 @@
 """Apply per-user RLS to project_nano_sandbox. Does not touch engine tables."""
 from __future__ import annotations
 
-from sqlalchemy import text
+import logging
+
+from sqlalchemy import inspect, text
 from sqlalchemy.engine import Connection
 
+log = logging.getLogger("workspace.rls")
 
-def apply_rls(conn: Connection, is_pg: bool) -> None:
+
+def _execute(
+    conn: Connection,
+    statement: str,
+    *,
+    level: int,
+    failures: list[tuple[str, str]] | None = None,
+) -> None:
+    try:
+        with conn.begin_nested():
+            conn.execute(text(statement))
+    except Exception as exc:  # noqa: BLE001
+        log.log(
+            level,
+            "RLS statement failed: %s (%s: %s)",
+            statement,
+            type(exc).__name__,
+            exc,
+        )
+        if failures is not None:
+            failures.append((statement, f"{type(exc).__name__}: {exc}"))
+
+
+def apply_rls(conn: Connection, is_pg: bool) -> list[tuple[str, str]]:
+    security_failures: list[tuple[str, str]] = []
     if not is_pg:
-        for stmt in (
-            "ALTER TABLE threads ADD COLUMN owner_id TEXT",
-            "ALTER TABLE projects ADD COLUMN owner_id TEXT",
-        ):
+        for table in ("threads", "projects"):
             try:
-                conn.execute(text(stmt))
-            except Exception:
-                pass
-        return
+                columns = {column["name"] for column in inspect(conn).get_columns(table)}
+            except Exception as exc:  # noqa: BLE001
+                log.warning(
+                    "Could not inspect SQLite table %s (%s: %s)",
+                    table,
+                    type(exc).__name__,
+                    exc,
+                )
+                continue
+            if "owner_id" not in columns:
+                _execute(
+                    conn,
+                    f"ALTER TABLE {table} ADD COLUMN owner_id TEXT",
+                    level=logging.WARNING,
+                )
+        return security_failures
 
     prefix = "project_nano_sandbox"
     for stmt in (
@@ -30,21 +66,26 @@ def apply_rls(conn: Connection, is_pg: bool) -> None:
         f"GRANT USAGE ON SCHEMA {prefix} TO CURRENT_USER",
         f"GRANT ALL ON ALL TABLES IN SCHEMA {prefix} TO CURRENT_USER",
     ):
-        try:
-            conn.execute(text(stmt))
-        except Exception:
-            pass
+        level = logging.ERROR if " ENABLE ROW LEVEL SECURITY" in stmt else logging.WARNING
+        _execute(
+            conn,
+            stmt,
+            level=level,
+            failures=security_failures if level == logging.ERROR else None,
+        )
 
     has_auth = False
     try:
-        row = conn.execute(
-            text(
-                "SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
-                "WHERE n.nspname = 'auth' AND p.proname = 'uid'"
-            )
-        ).first()
+        with conn.begin_nested():
+            row = conn.execute(
+                text(
+                    "SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
+                    "WHERE n.nspname = 'auth' AND p.proname = 'uid'"
+                )
+            ).first()
         has_auth = bool(row)
-    except Exception:
+    except Exception as exc:  # noqa: BLE001
+        log.warning("RLS auth.uid probe failed (%s: %s)", type(exc).__name__, exc)
         has_auth = False
 
     uid_or = " OR id = COALESCE(auth.uid()::text, '')" if has_auth else ""
@@ -75,12 +116,15 @@ def apply_rls(conn: Connection, is_pg: bool) -> None:
         ),
     ]
     for table, name, using in policies:
-        try:
-            conn.execute(text(f"DROP POLICY IF EXISTS {name} ON {table}"))
-            conn.execute(
-                text(
-                    f"CREATE POLICY {name} ON {table} FOR ALL USING {using} WITH CHECK {using}"
-                )
-            )
-        except Exception:
-            pass
+        _execute(
+            conn,
+            f"DROP POLICY IF EXISTS {name} ON {table}",
+            level=logging.WARNING,
+        )
+        _execute(
+            conn,
+            f"CREATE POLICY {name} ON {table} FOR ALL USING {using} WITH CHECK {using}",
+            level=logging.ERROR,
+            failures=security_failures,
+        )
+    return security_failures

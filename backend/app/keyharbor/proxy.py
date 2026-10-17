@@ -34,6 +34,13 @@ def _post(url: str, payload: dict[str, Any], api_key: str, timeout: float) -> tu
             return int(getattr(resp, "status", 200)), resp.read()
     except urllib.error.HTTPError as exc:
         return int(exc.code), exc.read() if exc.fp else b""
+    except (urllib.error.URLError, TimeoutError) as exc:
+        reason = getattr(exc, "reason", None)
+        timed_out = isinstance(exc, TimeoutError) or isinstance(reason, TimeoutError)
+        status = 504 if timed_out else 502
+        error = "upstream_timeout" if timed_out else "upstream_unreachable"
+        log.warning("Upstream transport failure (%s): %s", type(exc).__name__, exc)
+        return status, json.dumps({"ok": False, "error": error}).encode("utf-8")
 
 
 def forward(
@@ -88,8 +95,8 @@ def chat(service: str, payload: dict[str, Any]) -> dict[str, Any]:
     cost = 1.0
     try:
         cost += max(0, int(payload.get("max_tokens") or 0)) / 1000.0
-    except Exception:
-        pass
+    except (TypeError, ValueError) as exc:
+        log.debug("Could not calculate chat token cost (%s)", type(exc).__name__)
     return forward(service=service, path="/chat/completions", payload=payload, timeout=180.0, cost=cost)
 
 

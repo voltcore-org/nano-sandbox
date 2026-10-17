@@ -140,8 +140,12 @@ export class WorkingSetGovernor {
       const text = await loader(hash)
       this.admit(hash, text, tag)
       this.log("prefetch", `${tag} speculatively materialized`)
-    } catch {
+    } catch (error) {
       // A failed speculative load must never surface to the caller.
+      this.log(
+        "prefetch",
+        `${tag} failed: ${error instanceof Error ? error.message : String(error)}`,
+      )
     }
   }
 

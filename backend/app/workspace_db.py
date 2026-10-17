@@ -1,6 +1,7 @@
 """project_nano_sandbox schema: projects + threads (archive, search)."""
 from __future__ import annotations
 
+import logging
 import threading
 import time
 import uuid
@@ -12,6 +13,7 @@ from sqlalchemy.engine import Engine
 _lock = threading.Lock()
 _engine: Engine | None = None
 _is_pg = False
+log = logging.getLogger("workspace")
 
 
 def init_workspace(database_url: str) -> None:
@@ -92,7 +94,12 @@ def init_workspace(database_url: str) -> None:
             )
             from app.rls import apply_rls as _apply_rls
 
-            _apply_rls(conn, _is_pg)
+            rls_failures = _apply_rls(conn, _is_pg)
+            if rls_failures:
+                log.error(
+                    "RLS was not fully applied: %s",
+                    "; ".join(f"{statement} ({error})" for statement, error in rls_failures),
+                )
 
 
 def _prefix() -> str:

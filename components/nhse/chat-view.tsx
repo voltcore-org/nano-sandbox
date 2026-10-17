@@ -82,6 +82,7 @@ export function ChatView({ habitatId }: { habitatId: string }) {
   ])
   const [input, setInput] = useState("")
   const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
   const bottomRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
@@ -102,8 +103,12 @@ export function ChatView({ habitatId }: { habitatId: string }) {
       )
       try {
         await engine.writeFile(habitatId, "chat/nnacc-session.json", body, "nnacc session trail")
-      } catch {
+        setNotice(null)
+      } catch (error) {
         // Persistence failure must not break the UI turn.
+        setNotice(
+          `Session trail could not be saved: ${error instanceof Error ? error.message : String(error)}`,
+        )
       }
     },
     [engine, habitatId],
@@ -143,6 +148,11 @@ export function ChatView({ habitatId }: { habitatId: string }) {
           Conversations stay in this habitat (<span className="font-mono text-foreground">chat/nnacc-session.json</span>).
           Tool names map to the diagnostic registry; this static build proposes calls locally.
         </p>
+        {notice ? (
+          <p className="mt-2 break-words font-mono text-[11px] leading-relaxed text-primary" role="status">
+            {notice}
+          </p>
+        ) : null}
       </Panel>
 
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card">

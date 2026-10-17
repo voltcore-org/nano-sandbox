@@ -254,7 +254,7 @@ def _pack_reply(body: ChatBody, model: str, data: dict[str, Any], max_out: int, 
     finish = None
     try:
         finish = data["choices"][0].get("finish_reason")
-    except Exception:
+    except (KeyError, IndexError, TypeError, AttributeError):
         pass
     return {
         "ok": True,
@@ -379,7 +379,7 @@ async def chat(
     finish = None
     try:
         finish = data["choices"][0].get("finish_reason")
-    except Exception:
+    except (KeyError, IndexError, TypeError, AttributeError):
         pass
 
     return {
