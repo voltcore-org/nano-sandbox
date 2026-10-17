@@ -1,12 +1,9 @@
 """Immutable origin hashes. No engine imports."""
 from __future__ import annotations
 
-import hashlib
 import uuid
 
-
-def sha256_hex(payload: str) -> str:
-    return hashlib.sha256((payload or "").encode("utf-8")).hexdigest()
+from app.common.hashing import sha256_hex
 
 
 def proofpatch_commit_sha(patch_diff: str) -> str:

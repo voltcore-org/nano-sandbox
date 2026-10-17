@@ -2,29 +2,14 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
-from typing import Any
-
-
-def _canonical(obj: Any) -> str:
-    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+from app.common import hashing
+from app.common.hashing import canonical_json, sha256_hex
 
 
 def hash_message(role: str, content: str, ts: float) -> str:
-    blob = _canonical({"role": role, "content": content, "ts": ts})
-    return hashlib.sha256(blob.encode("utf-8")).hexdigest()
+    blob = canonical_json({"role": role, "content": content, "ts": ts})
+    return sha256_hex(blob)
 
 
 def session_merkle(message_hashes: list[str]) -> str:
-    if not message_hashes:
-        return hashlib.sha256(b"").hexdigest()
-    layer = [h.lower() for h in message_hashes]
-    while len(layer) > 1:
-        nxt: list[str] = []
-        for i in range(0, len(layer), 2):
-            left = layer[i]
-            right = layer[i + 1] if i + 1 < len(layer) else left
-            nxt.append(hashlib.sha256((left + right).encode("utf-8")).hexdigest())
-        layer = nxt
-    return layer[0]
+    return hashing.merkle_root(message_hashes, hash_leaves=False)

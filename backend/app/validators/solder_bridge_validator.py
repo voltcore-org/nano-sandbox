@@ -18,6 +18,7 @@ from typing import Any
 import numpy as np
 
 from app.models import ValidationReport
+from app.validators._payload import coerce_numeric_grid, label_components
 
 
 class SolderBridgeInspectionValidator:
@@ -41,17 +42,10 @@ class SolderBridgeInspectionValidator:
         }
 
     def run(self, payload: dict[str, Any], seed: int | None = None) -> ValidationReport:
-        grid = payload.get("pad_grid")
-        if not isinstance(grid, list) or len(grid) < 2:
-            return ValidationReport(passed=False, error="pad_grid must be a 2-D list with at least 2 rows.")
-        try:
-            G = np.asarray(grid, dtype=float)
-        except (ValueError, TypeError) as e:
-            return ValidationReport(passed=False, error=f"could not coerce pad_grid: {e}")
-        if G.ndim != 2 or min(G.shape) < 2:
-            return ValidationReport(passed=False, error="pad_grid must be 2-D with shape >= (2,2).")
-        if not np.all(np.isfinite(G)):
-            return ValidationReport(passed=False, error="non-finite values in pad_grid.")
+        result = coerce_numeric_grid(payload, "pad_grid")
+        if isinstance(result, ValidationReport):
+            return result
+        G = result
 
         bridge_thr = float(payload.get("bridge_threshold", self.bridge_threshold))
         cold_thr = float(payload.get("cold_joint_threshold", self.cold_joint_threshold))
@@ -66,7 +60,7 @@ class SolderBridgeInspectionValidator:
                 return ValidationReport(passed=False, error="pad_labels shape must match pad_grid.")
         else:
             # Auto-label: connected components of cells above cold_thr via simple flood
-            L = self._label_components(G > cold_thr)
+            L = label_components(G > cold_thr)[0]
 
         # Bridge detection: high-intensity cells whose 4-neighbours belong to >=2 distinct pad IDs
         bridges = 0
@@ -121,25 +115,3 @@ class SolderBridgeInspectionValidator:
             findings=findings,
             details={"bridge_coords": bridge_coords},
         )
-
-    @staticmethod
-    def _label_components(mask: np.ndarray) -> np.ndarray:
-        """Simple 4-connected component labelling."""
-        h, w = mask.shape
-        labels = np.zeros((h, w), dtype=int)
-        current = 0
-        for i in range(h):
-            for j in range(w):
-                if not mask[i, j] or labels[i, j] != 0:
-                    continue
-                current += 1
-                stack = [(i, j)]
-                labels[i, j] = current
-                while stack:
-                    ci, cj = stack.pop()
-                    for di, dj in ((-1, 0), (1, 0), (0, -1), (0, 1)):
-                        ni, nj = ci + di, cj + dj
-                        if 0 <= ni < h and 0 <= nj < w and mask[ni, nj] and labels[ni, nj] == 0:
-                            labels[ni, nj] = current
-                            stack.append((ni, nj))
-        return labels

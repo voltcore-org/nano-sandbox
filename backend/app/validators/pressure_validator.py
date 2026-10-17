@@ -14,9 +14,8 @@ from __future__ import annotations
 
 from typing import Any
 
-import numpy as np
-
 from app.models import ValidationReport
+from app.validators._payload import coerce_increasing_series, least_squares_slope
 
 
 class BarometricPressureValidator:
@@ -45,31 +44,16 @@ class BarometricPressureValidator:
         }
 
     def run(self, payload: dict[str, Any], seed: int | None = None) -> ValidationReport:
-        times = payload.get("times")
-        pressures = payload.get("pressures")
-        if not isinstance(times, list) or not isinstance(pressures, list):
-            return ValidationReport(passed=False, error="times and pressures must be lists of numbers.")
-        if len(times) < 2 or len(times) != len(pressures):
-            return ValidationReport(passed=False, error="times and pressures must have equal length >= 2.")
-
-        try:
-            t = np.asarray(times, dtype=float)
-            p = np.asarray(pressures, dtype=float)
-        except (ValueError, TypeError) as e:
-            return ValidationReport(passed=False, error=f"could not coerce series: {e}")
-        if not np.all(np.isfinite(t)) or not np.all(np.isfinite(p)):
-            return ValidationReport(passed=False, error="non-finite values in times or pressures.")
-        if np.any(np.diff(t) <= 0):
-            return ValidationReport(passed=False, error="times must be strictly increasing.")
+        result = coerce_increasing_series(payload, "pressures")
+        if isinstance(result, ValidationReport):
+            return result
+        t, p = result
 
         loss_limit = float(payload.get("loss_rate_limit", self.default_loss_rate_limit))
         min_p = float(payload.get("min_pressure", self.default_min_pressure))
 
         # Linear fit slope dp/dt
-        t_mean = float(np.mean(t))
-        p_mean = float(np.mean(p))
-        denom = float(np.sum((t - t_mean) ** 2))
-        slope = float(np.sum((t - t_mean) * (p - p_mean)) / denom) if denom else 0.0
+        slope = least_squares_slope(t, p)
         loss_rate = max(0.0, -slope)  # pressure loss is negative slope
 
         final_p = float(p[-1])

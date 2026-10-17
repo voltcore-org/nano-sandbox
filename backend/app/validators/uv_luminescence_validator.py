@@ -17,6 +17,7 @@ from typing import Any
 import numpy as np
 
 from app.models import ValidationReport
+from app.validators._payload import coerce_numeric_grid, label_components
 
 
 class UVLuminescenceValidator:
@@ -46,24 +47,17 @@ class UVLuminescenceValidator:
         }
 
     def run(self, payload: dict[str, Any], seed: int | None = None) -> ValidationReport:
-        field = payload.get("uv_field")
-        if not isinstance(field, list) or len(field) < 2:
-            return ValidationReport(passed=False, error="uv_field must be a 2-D list with at least 2 rows.")
-        try:
-            U = np.asarray(field, dtype=float)
-        except (ValueError, TypeError) as e:
-            return ValidationReport(passed=False, error=f"could not coerce uv_field: {e}")
-        if U.ndim != 2 or min(U.shape) < 2:
-            return ValidationReport(passed=False, error="uv_field must be 2-D with shape >= (2,2).")
-        if not np.all(np.isfinite(U)):
-            return ValidationReport(passed=False, error="non-finite values in uv_field.")
+        result = coerce_numeric_grid(payload, "uv_field")
+        if isinstance(result, ValidationReport):
+            return result
+        U = result
 
         thr = float(payload.get("intensity_threshold", self.default_intensity_thr))
         max_area = int(payload.get("max_blob_area", self.default_max_blob_area))
         max_peak = float(payload.get("max_peak_intensity", self.default_max_peak))
 
         mask = U >= thr
-        labels, blob_count = self._label(mask)
+        labels, blob_count = label_components(mask)
         oversized = 0
         hot_blobs = 0
         blob_stats: list[dict[str, Any]] = []
@@ -116,24 +110,3 @@ class UVLuminescenceValidator:
             findings=findings,
             details={"blob_stats": blob_stats},
         )
-
-    @staticmethod
-    def _label(mask: np.ndarray) -> tuple[np.ndarray, int]:
-        h, w = mask.shape
-        labels = np.zeros((h, w), dtype=int)
-        current = 0
-        for i in range(h):
-            for j in range(w):
-                if not mask[i, j] or labels[i, j] != 0:
-                    continue
-                current += 1
-                stack = [(i, j)]
-                labels[i, j] = current
-                while stack:
-                    ci, cj = stack.pop()
-                    for di, dj in ((-1, 0), (1, 0), (0, -1), (0, 1)):
-                        ni, nj = ci + di, cj + dj
-                        if 0 <= ni < h and 0 <= nj < w and mask[ni, nj] and labels[ni, nj] == 0:
-                            labels[ni, nj] = current
-                            stack.append((ni, nj))
-        return labels, current

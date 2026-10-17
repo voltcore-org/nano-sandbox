@@ -2,37 +2,15 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 from typing import Any
 
-
-def _canonical(obj: Any) -> str:
-    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-
-
-def sha256_hex(data: str | bytes) -> str:
-    if isinstance(data, str):
-        data = data.encode("utf-8")
-    return hashlib.sha256(data).hexdigest()
+from app.common import hashing
+from app.common.hashing import canonical_json, sha256_hex
 
 
 def merkle_root(leaves: list[str]) -> str:
     """Merkle root over hex leaf hashes; empty → zero hash."""
-    if not leaves:
-        return sha256_hex("")
-    layer = [sha256_hex(x) if len(x) != 64 or any(c not in "0123456789abcdef" for c in x.lower()) else x.lower()
-             for x in leaves]
-    # Normalize: always hash leaf content strings first for consistency
-    layer = [sha256_hex(x) for x in leaves]
-    while len(layer) > 1:
-        nxt: list[str] = []
-        for i in range(0, len(layer), 2):
-            left = layer[i]
-            right = layer[i + 1] if i + 1 < len(layer) else left
-            nxt.append(sha256_hex(left + right))
-        layer = nxt
-    return layer[0]
+    return hashing.merkle_root(leaves, hash_leaves=True)
 
 
 def build_ip_package(payload: dict[str, Any], sealed_at: float) -> dict[str, Any]:
@@ -52,7 +30,7 @@ def build_ip_package(payload: dict[str, Any], sealed_at: float) -> dict[str, Any
         name = str(item.get("name", f"asset-{i}"))
         content = item.get("content", "")
         if not isinstance(content, str):
-            content = _canonical(content)
+            content = canonical_json(content)
         content_hash = sha256_hex(content)
         leaves.append(content_hash)
         normalized_assets.append({
@@ -74,7 +52,7 @@ def build_ip_package(payload: dict[str, Any], sealed_at: float) -> dict[str, Any
             "business_loan_packet": asset_type in ("business", "mixed"),
         },
     }
-    body_canonical = _canonical(body)
+    body_canonical = canonical_json(body)
     package_hash = sha256_hex(body_canonical)
     root = merkle_root(leaves) if leaves else package_hash
 
