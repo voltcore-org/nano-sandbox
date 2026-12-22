@@ -1,18 +1,15 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
+import dynamic from "next/dynamic"
 import {
   Boxes,
-  Cloud,
-  FileCode2,
-  Gauge,
-  Network,
-  Search,
-  Shield,
-  ShieldCheck,
-  Terminal,
-  Info,
+  FlaskConical,
   MessageSquare,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+  Shield,
   UserCircle,
 } from "lucide-react"
 import { EngineProvider, useEngine, useEngineQuery } from "./engine-context"
@@ -27,67 +24,183 @@ import { VerifyView } from "./verify-view"
 import { SecurityView } from "./security-view"
 import { ChatView } from "./chat-view"
 import { AccountView } from "./account-view"
+import {
+  PRIMARY_GROUPS,
+  assertNever,
+  getModuleById,
+  getModulesForGroup,
+  type LegacyTabId,
+  type LiveModuleId,
+  type ModuleDescriptor,
+  type ModuleId,
+  type NavGroupId,
+} from "@/components/studio/types"
 import { formatBytes, shortHash } from "@/lib/nhse/format"
 import { cn } from "@/lib/utils"
 
-type TabId =
-  | "overview"
-  | "habitats"
-  | "files"
-  | "graph"
-  | "run"
-  | "search"
-  | "capacity"
-  | "verify"
-  | "remote"
-  | "security"
-  | "chat"
-  | "account"
+import {
+  BackendFreshnessPill,
+  useBackendFreshness,
+  type BackendFreshness,
+} from "@/components/studio/studio-status"
 
-type HubDef = {
-  id: string
-  label: string
-  blurb: string
-  tabs: { id: TabId; label: string; does: string; icon: typeof Boxes }[]
+const ChatsDrawer = dynamic(
+  () => import("@/components/studio/chats-drawer").then((m) => m.ChatsDrawer),
+  { ssr: false },
+)
+const LabsDrawer = dynamic(
+  () => import("@/components/studio/labs-drawer").then((m) => m.LabsDrawer),
+  { ssr: false },
+)
+const ComposerDrawer = dynamic(
+  () => import("@/components/studio/composer-drawer").then((m) => m.ComposerDrawer),
+  { ssr: false },
+)
+const EngineCorePanel = dynamic(
+  () => import("@/components/studio/engine-core-panel").then((m) => m.EngineCorePanel),
+  { ssr: false },
+)
+const CreativeCanvasPanel = dynamic(
+  () => import("@/components/studio/creative-canvas-panel").then((m) => m.CreativeCanvasPanel),
+  { ssr: false },
+)
+const MacroStressPanel = dynamic(
+  () => import("@/components/studio/macro-stress-panel").then((m) => m.MacroStressPanel),
+  { ssr: false },
+)
+const AegisOpsPanel = dynamic(
+  () => import("@/components/studio/aegis-ops-panel").then((m) => m.AegisOpsPanel),
+  { ssr: false },
+)
+const SettingsPanel = dynamic(
+  () => import("@/components/studio/studio-status").then((m) => m.SettingsPanel),
+  { ssr: false },
+)
+
+function GroupIcon({ id }: { readonly id: NavGroupId }) {
+  switch (id) {
+    case "chats":
+      return <MessageSquare className="size-4 shrink-0" aria-hidden="true" />
+    case "labs":
+      return <FlaskConical className="size-4 shrink-0" aria-hidden="true" />
+    case "habitats":
+      return <Boxes className="size-4 shrink-0" aria-hidden="true" />
+    case "aegis":
+      return <Shield className="size-4 shrink-0" aria-hidden="true" />
+    case "account":
+      return <UserCircle className="size-4 shrink-0" aria-hidden="true" />
+    default:
+      return assertNever(id)
+  }
 }
 
-const HUBS: HubDef[] = [
-  {
-    id: "start",
-    label: "Start here",
-    blurb: "Orientation, habitats, and your account",
-    tabs: [
-      { id: "overview", label: "Overview", does: "What VoltAegis is and how the pieces fit", icon: Info },
-      { id: "habitats", label: "Habitats", does: "Create / select a project container", icon: Boxes },
-      { id: "files", label: "Files", does: "Browse content-addressed files in the habitat", icon: FileCode2 },
-      { id: "search", label: "Search", does: "Find habitats and content by text", icon: Search },
-      { id: "account", label: "Account", does: "Sign in, 14-day trial, subscription state", icon: UserCircle },
-    ],
-  },
-  {
-    id: "engines",
-    label: "Diagnostic engines",
-    blurb: "Run the 25 validators (physics, repair, NASE…)",
-    tabs: [
-      { id: "run", label: "Local run", does: "Execute modules inside the selected habitat", icon: Terminal },
-      { id: "remote", label: "Remote jobs", does: "Submit JSON jobs to the backend engine API", icon: Cloud },
-      { id: "verify", label: "Self-test", does: "Built-in 31-case NHSE verification suite", icon: ShieldCheck },
-      { id: "security", label: "NASE", does: "Security agents, attestation, Tool-Gateway", icon: Shield },
-      { id: "chat", label: "NNACC", does: "Native chat core · tool routing · habitat memory", icon: MessageSquare },
-    ],
-  },
-  {
-    id: "results",
-    label: "Store & structure",
-    blurb: "Integrity graph and capacity of the CAS",
-    tabs: [
-      { id: "graph", label: "Graph", does: "Architecture / dependency graph for the habitat", icon: Network },
-      { id: "capacity", label: "Capacity", does: "Bytes used, expansion factor, backend type", icon: Gauge },
-    ],
-  },
-]
+function renderLegacyTab(
+  id: LegacyTabId,
+  activeId: string | null,
+  onSelectHabitat: (id: string) => void,
+  onOpenFiles: (id: string) => void,
+) {
+  switch (id) {
+    case "overview":
+      return <OverviewPanel />
+    case "account":
+      return <AccountView />
+    case "habitats":
+      return <HabitatsView activeId={activeId} onSelect={onSelectHabitat} />
+    case "search":
+      return <SearchView onOpenHabitat={onOpenFiles} />
+    case "verify":
+      return <VerifyView />
+    case "remote":
+      return <RemoteView />
+    case "security":
+      return <SecurityView />
+    case "chat":
+      return activeId ? (
+        <ChatView habitatId={activeId} />
+      ) : (
+        <p className="py-16 text-center font-mono text-xs text-muted-foreground">
+          select a habitat first (Habitats → Habitats) to ground NNACC
+        </p>
+      )
+    case "files":
+      return activeId ? (
+        <FilesView habitatId={activeId} />
+      ) : (
+        <p className="py-16 text-center font-mono text-xs text-muted-foreground">
+          select a habitat first (Habitats → Habitats)
+        </p>
+      )
+    case "graph":
+      return activeId ? (
+        <GraphView habitatId={activeId} />
+      ) : (
+        <p className="py-16 text-center font-mono text-xs text-muted-foreground">
+          select a habitat first (Habitats → Habitats)
+        </p>
+      )
+    case "run":
+      return activeId ? (
+        <RunView habitatId={activeId} />
+      ) : (
+        <p className="py-16 text-center font-mono text-xs text-muted-foreground">
+          select a habitat first (Habitats → Habitats)
+        </p>
+      )
+    case "capacity":
+      return activeId ? (
+        <CapacityView habitatId={activeId} />
+      ) : (
+        <p className="py-16 text-center font-mono text-xs text-muted-foreground">
+          select a habitat first (Habitats → Habitats)
+        </p>
+      )
+    default:
+      return assertNever(id)
+  }
+}
 
-const ALL_TABS = HUBS.flatMap((h) => h.tabs)
+function renderLiveModule(
+  id: LiveModuleId,
+  activeId: string | null,
+  freshness: BackendFreshness,
+  onNavigate: (next: ModuleId) => void,
+) {
+  switch (id) {
+    case "usse-lab":
+    case "oiav-vault":
+    case "engine-registry":
+    case "file-vault":
+      return (
+        <EngineCorePanel
+          activeModule={id}
+          habitatId={activeId}
+          onNavigate={onNavigate}
+        />
+      )
+    case "creative-canvas":
+      return (
+        <CreativeCanvasPanel
+          habitatId={activeId}
+          onNavigate={onNavigate}
+        />
+      )
+    case "macro-engines":
+    case "research-chat":
+    case "inventor-chat":
+    case "coder-chat":
+    case "deploy-chat":
+    case "sandbox-stress":
+    case "virtual-stress-tester":
+      return <MacroStressPanel activeModule={id} onNavigate={onNavigate} />
+    case "aegis-ops":
+      return <AegisOpsPanel onNavigate={onNavigate} />
+    case "settings":
+      return <SettingsPanel freshness={freshness} onNavigate={onNavigate} />
+    default:
+      return assertNever(id)
+  }
+}
 
 function OverviewPanel() {
   return (
@@ -169,10 +282,15 @@ function isTextControl(target: EventTarget | null): boolean {
 
 function ShellBody() {
   const { engine, error, continueInMemory } = useEngine()
-  const [tab, setTab] = useState<TabId>("overview")
+  const [activeModule, setActiveModule] = useState<ModuleId>("overview")
   const [activeId, setActiveId] = useState<string | null>(null)
   const [slowBoot, setSlowBoot] = useState(false)
   const [inputFocused, setInputFocused] = useState(false)
+  const [railExpanded, setRailExpanded] = useState(true)
+  const [chatsOpen, setChatsOpen] = useState(false)
+  const [labsOpen, setLabsOpen] = useState(false)
+  const [composerOpen, setComposerOpen] = useState(false)
+  const freshness = useBackendFreshness()
 
   useEffect(() => {
     if (engine) return setSlowBoot(false)
@@ -233,7 +351,54 @@ function ShellBody() {
   }, [habitats.data, activeId])
 
   const active = (habitats.data ?? []).find((item) => item.id === activeId) ?? null
-  const activeTabMeta = ALL_TABS.find((t) => t.id === tab)
+  const activeMeta: ModuleDescriptor = getModuleById(activeModule)
+  const activeGroup: NavGroupId = chatsOpen ? "chats" : labsOpen ? "labs" : activeMeta.group
+  const subNavModules = activeMeta.group === "labs" ? [] : getModulesForGroup(activeMeta.group)
+
+  const selectModule = useCallback((id: ModuleId) => {
+    setActiveModule(id)
+    setChatsOpen(false)
+    setLabsOpen(false)
+    setComposerOpen(false)
+  }, [])
+
+  const handlePrimaryGroupClick = useCallback(
+    (groupId: NavGroupId) => {
+      switch (groupId) {
+        case "chats":
+          setLabsOpen(false)
+          setComposerOpen(false)
+          setChatsOpen((prev) => !prev)
+          return
+        case "labs":
+          setChatsOpen(false)
+          setComposerOpen(false)
+          setLabsOpen((prev) => !prev)
+          return
+        case "habitats":
+          setChatsOpen(false)
+          setLabsOpen(false)
+          setComposerOpen(false)
+          if (activeMeta.group !== "habitats") setActiveModule("overview")
+          return
+        case "aegis":
+          setChatsOpen(false)
+          setLabsOpen(false)
+          setComposerOpen(false)
+          if (activeMeta.group !== "aegis") setActiveModule("aegis-ops")
+          return
+        case "account":
+          setChatsOpen(false)
+          setLabsOpen(false)
+          setComposerOpen(false)
+          if (activeMeta.group !== "account") setActiveModule("account")
+          return
+        default:
+          return assertNever(groupId)
+      }
+    },
+    [activeMeta.group],
+  )
 
   if (error) {
     return (
@@ -247,136 +412,276 @@ function ShellBody() {
   }
 
   return (
-    <div className="flex min-h-[100dvh] flex-col">
-      <header
-        className="sticky top-0 z-20 border-b border-border bg-background/85 backdrop-blur-md"
-        style={{ paddingTop: "env(safe-area-inset-top)" }}
-      >
-        <div className="mx-auto flex w-full max-w-2xl items-center justify-between gap-3 px-4 py-2.5">
-          <div className="flex min-w-0 flex-col">
-            <h1 className="font-mono text-[13px] font-semibold tracking-tight">
-              VoltAegis<span className="text-primary"> / </span>
-              <span className="text-muted-foreground">
-                {active ? active.name : engine ? "no habitat" : "booting"}
-              </span>
-            </h1>
-            <p className="tabnum truncate font-mono text-[10px] text-muted-foreground/70">
-              {engine ? engine.backend : "—"} · head {shortHash(active?.head, 7)}
-              {capacity.data
-                ? ` · ${formatBytes(capacity.data.physicalBytes)} · ${capacity.data.expansionFactor.toFixed(1)}×`
-                : ""}
-            </p>
-          </div>
-          <span
-            className={cn(
-              "size-2 shrink-0 rounded-full",
-              engine ? "bg-primary" : "bg-muted-foreground animate-pulse",
-            )}
-            aria-hidden="true"
-          />
-        </div>
-        {activeTabMeta ? (
-          <div className="mx-auto w-full max-w-2xl border-t border-border/60 px-4 py-1.5">
-            <p className="font-mono text-[10px] text-muted-foreground">
-              <span className="text-foreground">{activeTabMeta.label}</span>
-              <span className="mx-1.5 text-muted-foreground/40">·</span>
-              {activeTabMeta.does}
-            </p>
-          </div>
-        ) : null}
-      </header>
-
-      <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-3">
-        {!engine ? (
-          <div className="py-16 text-center font-mono text-xs text-muted-foreground">
-            <p>opening container…</p>
-            {slowBoot && (
-              <button type="button" onClick={continueInMemory} className="mt-4 min-h-[44px] rounded border border-border px-3 text-[11px] text-foreground">
-                Retry / Continue in Memory
-              </button>
-            )}
-          </div>
-        ) : tab === "overview" ? (
-          <OverviewPanel />
-        ) : tab === "account" ? (
-          <AccountView />
-        ) : tab === "habitats" ? (
-          <HabitatsView activeId={activeId} onSelect={setActiveId} />
-        ) : tab === "search" ? (
-          <SearchView
-            onOpenHabitat={(id) => {
-              setActiveId(id)
-              setTab("files")
-            }}
-          />
-        ) : tab === "verify" ? (
-          <VerifyView />
-        ) : tab === "remote" ? (
-          <RemoteView />
-        ) : tab === "security" ? (
-          <SecurityView />
-        ) : tab === "chat" && activeId ? (
-          <ChatView habitatId={activeId} />
-        ) : tab === "chat" ? (
-          <p className="py-16 text-center font-mono text-xs text-muted-foreground">
-            select a habitat first (Start here → Habitats) to ground NNACC
-          </p>
-        ) : !activeId ? (
-          <p className="py-16 text-center font-mono text-xs text-muted-foreground">
-            select a habitat first (Start here → Habitats)
-          </p>
-        ) : tab === "files" ? (
-          <FilesView habitatId={activeId} />
-        ) : tab === "graph" ? (
-          <GraphView habitatId={activeId} />
-        ) : tab === "run" ? (
-          <RunView habitatId={activeId} />
-        ) : (
-          <CapacityView habitatId={activeId} />
+    <div className="flex min-h-[100dvh] w-full flex-col md:flex-row">
+      {/* Desktop collapsible left icon rail */}
+      <aside
+        aria-label="Primary navigation"
+        className={cn(
+          "hidden shrink-0 flex-col border-r border-border bg-card/90 transition-[width] duration-200 md:sticky md:top-0 md:flex md:h-[100dvh] motion-reduce:transition-none",
+          railExpanded ? "w-56" : "w-16",
         )}
-      </main>
+      >
+        <div className="flex min-h-[56px] items-center justify-between gap-2 border-b border-border px-2">
+          {railExpanded ? (
+            <span className="truncate pl-1 font-mono text-[12px] font-semibold tracking-tight text-foreground">
+              VoltAegis <span className="text-primary">Studio</span>
+            </span>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => setRailExpanded((prev) => !prev)}
+            aria-label={railExpanded ? "Collapse sidebar" : "Expand sidebar"}
+            aria-expanded={railExpanded}
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+          >
+            {railExpanded ? (
+              <PanelLeftClose className="size-4" aria-hidden="true" />
+            ) : (
+              <PanelLeftOpen className="size-4" aria-hidden="true" />
+            )}
+          </button>
+        </div>
 
-      {!inputFocused ? (
-        <nav
-          className="sticky bottom-0 z-20 border-t border-border bg-background/90 backdrop-blur-md"
-          style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
-          aria-label="App sections"
-        >
-          <div className="mx-auto w-full max-w-2xl space-y-1.5 px-2 py-1.5">
-            {HUBS.map((hub) => (
-              <div key={hub.id}>
-                <div className="flex items-baseline justify-between gap-2 px-1 pb-0.5">
-                  <p className="font-mono text-[8px] uppercase tracking-[0.12em] text-muted-foreground/70">
-                    {hub.label}
-                  </p>
-                  <p className="truncate font-mono text-[8px] text-muted-foreground/45">{hub.blurb}</p>
-                </div>
-                <ul className="scroll-panel flex gap-1 overflow-x-auto">
-                  {hub.tabs.map(({ id, label, icon: Icon }) => {
-                    const selected = tab === id
-                    return (
-                      <li key={id} className="min-w-0 flex-1">
-                        <button
-                          type="button"
-                          onClick={() => setTab(id)}
-                          aria-current={selected ? "page" : undefined}
-                          title={ALL_TABS.find((t) => t.id === id)?.does}
-                          className={cn(
-                            "flex min-h-11 w-full min-w-12 flex-col items-center justify-center gap-0.5 rounded-md transition-colors",
-                            selected ? "bg-primary/10 text-primary" : "text-muted-foreground active:bg-accent",
-                          )}
-                        >
-                          <Icon className="size-3.5" aria-hidden="true" />
-                          <span className="font-mono text-[8px] uppercase tracking-[0.06em]">{label}</span>
-                        </button>
-                      </li>
-                    )
-                  })}
-                </ul>
-              </div>
-            ))}
-          </div>
+        <nav className="flex flex-1 flex-col gap-1 p-2" aria-label="Studio groups">
+          {PRIMARY_GROUPS.map((group) => {
+            const selected = activeGroup === group.id
+            return (
+              <button
+                key={group.id}
+                type="button"
+                onClick={() => handlePrimaryGroupClick(group.id)}
+                aria-label={group.ariaLabel}
+                aria-current={selected ? "page" : undefined}
+                aria-expanded={
+                  group.id === "chats" ? chatsOpen : group.id === "labs" ? labsOpen : undefined
+                }
+                title={group.label}
+                className={cn(
+                  "flex min-h-[44px] w-full items-center gap-2.5 rounded-md px-2.5 font-mono text-[12px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
+                  railExpanded ? "justify-start" : "justify-center px-0",
+                  selected
+                    ? "border border-primary/40 bg-primary/12 text-primary"
+                    : "border border-transparent text-muted-foreground hover:bg-accent hover:text-foreground",
+                )}
+              >
+                <GroupIcon id={group.id} />
+                {railExpanded ? <span className="truncate">{group.label}</span> : null}
+              </button>
+            )
+          })}
         </nav>
+
+        <div className="border-t border-border p-2">
+          <button
+            type="button"
+            onClick={() => {
+              setChatsOpen(false)
+              setLabsOpen(false)
+              setComposerOpen(true)
+            }}
+            aria-label="Open Composer drawer"
+            className={cn(
+              "flex min-h-[44px] w-full items-center gap-2 rounded-md border border-primary/40 bg-primary/10 px-2.5 font-mono text-[12px] text-primary transition-colors hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
+              railExpanded ? "justify-start" : "justify-center px-0",
+            )}
+          >
+            <Plus className="size-4 shrink-0" aria-hidden="true" />
+            {railExpanded ? <span className="truncate">Composer</span> : null}
+          </button>
+        </div>
+      </aside>
+
+      <div className="flex min-h-[100dvh] min-w-0 flex-1 flex-col">
+        <header
+          className="sticky top-0 z-20 border-b border-border bg-background/90 backdrop-blur-md"
+          style={{ paddingTop: "env(safe-area-inset-top)" }}
+        >
+          <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-2 px-3 py-2">
+            <div className="flex min-w-0 flex-col">
+              <h1 className="truncate font-mono text-[13px] font-semibold tracking-tight">
+                VoltAegis<span className="text-primary"> / </span>
+                <span className="text-muted-foreground">
+                  {active ? active.name : engine ? "no habitat" : "booting"}
+                </span>
+              </h1>
+              <p className="tabnum truncate font-mono text-[11px] text-muted-foreground">
+                {engine ? engine.backend : "—"} · head {shortHash(active?.head, 7)}
+                {capacity.data
+                  ? ` · ${formatBytes(capacity.data.physicalBytes)} · ${capacity.data.expansionFactor.toFixed(1)}×`
+                  : ""}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <div className="hidden sm:block">
+                <BackendFreshnessPill
+                  freshness={freshness}
+                  onClick={() => selectModule("settings")}
+                />
+              </div>
+              <div className="sm:hidden">
+                <BackendFreshnessPill
+                  freshness={freshness}
+                  compact
+                  onClick={() => selectModule("settings")}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setChatsOpen(false)
+                  setLabsOpen(false)
+                  setComposerOpen(true)
+                }}
+                aria-label="Open Composer drawer"
+                className="inline-flex size-11 shrink-0 items-center justify-center rounded-md border border-primary/40 bg-primary/10 text-primary transition-colors hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none md:hidden"
+              >
+                <Plus className="size-4" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-2 border-t border-border/60 px-3 py-1.5">
+            <p className="min-w-0 truncate font-mono text-[11px] text-muted-foreground">
+              <span className="text-foreground">{activeMeta.label}</span>
+              <span className="mx-1.5" aria-hidden="true">
+                ·
+              </span>
+              {activeMeta.description}
+            </p>
+            {activeMeta.group === "labs" ? (
+              <button
+                type="button"
+                onClick={() => setLabsOpen(true)}
+                className="inline-flex min-h-[44px] shrink-0 items-center rounded-md border border-border px-2.5 font-mono text-[11px] uppercase tracking-[0.06em] text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+              >
+                Labs
+              </button>
+            ) : null}
+          </div>
+
+          {subNavModules.length > 1 ? (
+            <nav
+              aria-label={`${activeMeta.group} sections`}
+              className="mx-auto w-full max-w-3xl border-t border-border/60 px-2 py-1"
+            >
+              <ul className="scroll-panel flex gap-1 overflow-x-auto">
+                {subNavModules.map((mod) => {
+                  const selected = activeModule === mod.id
+                  return (
+                    <li key={mod.id} className="shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => selectModule(mod.id)}
+                        aria-current={selected ? "page" : undefined}
+                        className={cn(
+                          "inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md px-3 font-mono text-[11px] uppercase tracking-[0.06em] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
+                          selected
+                            ? "border border-primary/45 bg-primary/12 text-primary"
+                            : "border border-transparent text-muted-foreground hover:bg-accent hover:text-foreground",
+                        )}
+                      >
+                        {mod.shortLabel}
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            </nav>
+          ) : null}
+        </header>
+
+        <main className="mx-auto w-full max-w-3xl min-w-0 flex-1 px-3 py-3">
+          {!engine ? (
+            <div className="py-16 text-center font-mono text-xs text-muted-foreground">
+              <p>opening container…</p>
+              {slowBoot ? (
+                <button
+                  type="button"
+                  onClick={continueInMemory}
+                  className="mt-4 min-h-[44px] rounded border border-border px-3 text-[11px] text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  Retry / Continue in Memory
+                </button>
+              ) : null}
+            </div>
+          ) : activeMeta.target.kind === "live" ? (
+            renderLiveModule(activeMeta.target.id, activeId, freshness, selectModule)
+          ) : (
+            renderLegacyTab(
+              activeMeta.target.id,
+              activeId,
+              setActiveId,
+              (id) => {
+                setActiveId(id)
+                setActiveModule("files")
+              },
+            )
+          )}
+        </main>
+
+        {/* Mobile single-row 5-icon bottom bar */}
+        {!inputFocused ? (
+          <nav
+            className="sticky bottom-0 z-20 border-t border-border bg-background/95 backdrop-blur-md md:hidden"
+            style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+            aria-label="App sections"
+          >
+            <ul className="mx-auto grid w-full max-w-3xl grid-cols-5 gap-1 px-1.5 py-1">
+              {PRIMARY_GROUPS.map((group) => {
+                const selected = activeGroup === group.id
+                return (
+                  <li key={group.id} className="min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => handlePrimaryGroupClick(group.id)}
+                      aria-label={group.ariaLabel}
+                      aria-current={selected ? "page" : undefined}
+                      aria-expanded={
+                        group.id === "chats" ? chatsOpen : group.id === "labs" ? labsOpen : undefined
+                      }
+                      className={cn(
+                        "flex min-h-[48px] w-full min-w-[44px] flex-col items-center justify-center gap-0.5 rounded-md px-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
+                        selected
+                          ? "bg-primary/12 text-primary"
+                          : "text-muted-foreground active:bg-accent",
+                      )}
+                    >
+                      <GroupIcon id={group.id} />
+                      <span className="truncate font-mono text-[10px] tracking-[0.02em]">
+                        {group.label}
+                      </span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          </nav>
+        ) : null}
+      </div>
+
+      {chatsOpen ? (
+        <ChatsDrawer
+          open={chatsOpen}
+          onClose={() => setChatsOpen(false)}
+          onOpenNnaccChat={() => selectModule("chat")}
+        />
+      ) : null}
+
+      {labsOpen ? (
+        <LabsDrawer
+          open={labsOpen}
+          activeModule={activeModule}
+          onSelectModule={selectModule}
+          onClose={() => setLabsOpen(false)}
+        />
+      ) : null}
+
+      {composerOpen ? (
+        <ComposerDrawer
+          open={composerOpen}
+          onClose={() => setComposerOpen(false)}
+          onSelectModule={selectModule}
+        />
       ) : null}
     </div>
   )
