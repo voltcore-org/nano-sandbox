@@ -40,8 +40,14 @@ export function AccountView() {
     setError(null)
     try {
       const result = await action()
-      if (result && typeof result === "object" && "ok" in result && (result as { ok: boolean }).ok === false) {
-        setError(String((result as { error: string }).error))
+      if (
+        result &&
+        typeof result === "object" &&
+        "ok" in result &&
+        result.ok === false &&
+        "error" in result
+      ) {
+        setError(String(result.error))
       }
       await refresh()
     } catch (cause) {
@@ -73,7 +79,7 @@ export function AccountView() {
           />
         </div>
         <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
-          Local run, files, graph, search, capacity, and the 60-case self-test never require a
+          Local run, files, graph, search, capacity, and the 31-case self-test never require a
           subscription. Stripe Test mode is zero-cost until live keys are set.
         </p>
       </Panel>
@@ -104,7 +110,7 @@ export function AccountView() {
                 placeholder="email"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
-                className="rounded-md border border-border bg-background/40 px-2.5 py-2 font-mono text-[11px]"
+                className="min-h-[44px] rounded-md border border-border bg-background/40 px-2.5 py-2 font-mono text-[11px]"
               />
               <input
                 type="password"
@@ -114,13 +120,13 @@ export function AccountView() {
                 placeholder="password (≥8)"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
-                className="rounded-md border border-border bg-background/40 px-2.5 py-2 font-mono text-[11px]"
+                className="min-h-[44px] rounded-md border border-border bg-background/40 px-2.5 py-2 font-mono text-[11px]"
               />
               <input
                 placeholder="display name (register only)"
                 value={displayName}
                 onChange={(event) => setDisplayName(event.target.value)}
-                className="rounded-md border border-border bg-background/40 px-2.5 py-2 font-mono text-[11px]"
+                className="min-h-[44px] rounded-md border border-border bg-background/40 px-2.5 py-2 font-mono text-[11px]"
               />
               <div className="flex flex-wrap gap-2">
                 <ActionButton variant="solid" disabled={busy} type="submit">

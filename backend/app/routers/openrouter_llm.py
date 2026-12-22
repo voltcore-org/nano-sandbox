@@ -19,6 +19,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.config import Settings, get_settings, resolved_openrouter_key
+from app.routers.auth import current_user
 
 router = APIRouter(prefix="/llm", tags=["llm"])
 
@@ -297,6 +298,7 @@ async def chat(
     body: ChatBody,
     settings: Settings = Depends(get_settings),
     x_user_openrouter_key: str | None = Header(default=None, alias="X-User-OpenRouter-Key"),
+    _user: dict[str, Any] = Depends(current_user),
 ) -> dict[str, Any]:
     model = body.model.strip()
     if model not in ALLOWED_IDS:
@@ -406,6 +408,7 @@ async def chat_stream(
     body: ChatBody,
     settings: Settings = Depends(get_settings),
     x_user_openrouter_key: str | None = Header(default=None, alias="X-User-OpenRouter-Key"),
+    _user: dict[str, Any] = Depends(current_user),
 ) -> StreamingResponse:
     model = body.model.strip()
     if model not in ALLOWED_IDS:

@@ -94,7 +94,7 @@ export function HabitatsView({
             onChange={(event) => setName(event.target.value)}
             placeholder="habitat name"
             aria-label="Habitat name"
-            className="min-h-10 rounded-md border border-input bg-background px-3 font-mono text-sm outline-none placeholder:text-muted-foreground/60 focus-visible:border-primary/60"
+            className="min-h-[44px] rounded-md border border-input bg-background px-3 font-mono text-sm outline-none placeholder:text-muted-foreground/60 focus-visible:border-primary/60"
           />
           <div className="flex gap-2">
             <ActionButton

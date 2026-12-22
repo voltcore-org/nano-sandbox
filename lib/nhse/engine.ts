@@ -103,13 +103,22 @@ export class NanoHabitatEngine {
   }
 
   private async probeStorageBudget(): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined
     try {
       if (typeof navigator !== "undefined" && navigator.storage?.estimate) {
-        const estimate = await navigator.storage.estimate()
+        const TIMEOUT_MS = 2000
+        const estimate = await Promise.race([
+          navigator.storage.estimate(),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error("Storage estimate timed out")), TIMEOUT_MS)
+          }),
+        ])
         if (estimate.quota && estimate.quota > 0) this.storageBudget = estimate.quota
       }
     } catch {
       this.storageBudget = DEFAULT_STORAGE_BUDGET
+    } finally {
+      if (timer !== undefined) clearTimeout(timer)
     }
   }
 
@@ -150,6 +159,7 @@ export class NanoHabitatEngine {
   dispose(): void {
     this.governor.dispose()
     this.listeners.clear()
+    this.storage.close?.()
   }
 
   // ---------------------------------------------------------------- habitats

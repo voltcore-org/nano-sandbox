@@ -16,6 +16,7 @@ Free-tier constraints (respected by design):
 from __future__ import annotations
 
 import os
+import secrets
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -47,7 +48,7 @@ def _default_database_url() -> str:
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="NANO_SANDBOX_", env_file=".env", extra="ignore")
 
-    cors_allow_origins: str = "*"
+    cors_allow_origins: str = "http://localhost:3000,http://127.0.0.1:3000,https://dominiccalandro1991-byte.github.io"
     job_timeout_seconds: float = 10.0
     job_memory_limit_bytes: int = 512 * 1024 * 1024
     max_retained_jobs: int = 500
@@ -55,7 +56,7 @@ class Settings(BaseSettings):
     database_url: str = _default_database_url()
     database_read_url: str | None = None
 
-    kms_seed: str = "nano-sandbox-dev-kms-seed-change-me"
+    kms_seed: str = ""
     kms_provider: str = "software_tee"
 
     oidc_issuer: str | None = None
@@ -84,7 +85,7 @@ class Settings(BaseSettings):
     stripe_price_id: str = ""
     stripe_trial_days: int = 14
 
-    proofpatch_enabled: bool = True
+    proofpatch_enabled: bool = False
     proofpatch_allowed_repos: str = "dominiccalandro1991-byte/nano-sandbox"
     proofpatch_timeout_seconds: float = 90.0
 
@@ -113,3 +114,32 @@ def resolved_openrouter_key(settings: Settings | None = None) -> str:
     if key:
         return key
     return (os.environ.get("OPENROUTER_API_KEY") or "").strip()
+
+
+_EPHEMERAL_DEV_SEED: str | None = None
+
+
+def is_explicit_dev_or_test_mode() -> bool:
+    if os.environ.get("NANO_SANDBOX_REQUIRE_PROD_KMS") == "1":
+        return False
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return True
+    if os.environ.get("NANO_SANDBOX_DEV_MODE", "").strip() == "1":
+        return True
+    return os.environ.get("NANO_SANDBOX_ENV", "").strip().lower() in {"dev", "development", "test"}
+
+
+def resolve_signing_secret(settings: Settings | None = None) -> str:
+    global _EPHEMERAL_DEV_SEED
+    s = settings or get_settings()
+    seed = (s.kms_seed or os.environ.get("NANO_SANDBOX_KMS_SEED") or "").strip()
+    if seed.startswith("nano-sandbox-dev"):
+        raise RuntimeError("NANO_SANDBOX_KMS_SEED must not use a hardcoded dev placeholder")
+    if seed:
+        return seed
+    if is_explicit_dev_or_test_mode():
+        if _EPHEMERAL_DEV_SEED is None:
+            _EPHEMERAL_DEV_SEED = secrets.token_hex(32)
+        return _EPHEMERAL_DEV_SEED
+    raise RuntimeError("NANO_SANDBOX_KMS_SEED must be configured outside explicit dev/test mode")
+

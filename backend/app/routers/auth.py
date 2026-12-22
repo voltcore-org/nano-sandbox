@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from app import workspace_db as ws
-from app.config import get_settings
+from app.config import resolve_signing_secret
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 JWT_ALG = "HS256"
@@ -35,11 +35,18 @@ class SettingsIn(BaseModel):
     clear_api_key: bool = False
 
 
+def _jwt_secret() -> str:
+    try:
+        return resolve_signing_secret()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail="kms_seed_not_configured") from exc
+
+
 def _token(user_id: str, email: str) -> str:
     now = int(time.time())
     return jwt.encode(
         {"sub": user_id, "email": email, "iat": now, "exp": now + JWT_TTL},
-        get_settings().kms_seed,
+        _jwt_secret(),
         algorithm=JWT_ALG,
     )
 
@@ -48,8 +55,9 @@ def current_user(authorization: str | None = Header(default=None)) -> dict[str, 
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(status_code=401, detail="missing_token")
     token = authorization.split(" ", 1)[1].strip()
+    secret = _jwt_secret()
     try:
-        payload = jwt.decode(token, get_settings().kms_seed, algorithms=[JWT_ALG])
+        payload = jwt.decode(token, secret, algorithms=[JWT_ALG])
     except jwt.PyJWTError as exc:
         raise HTTPException(status_code=401, detail="invalid_token") from exc
     user = ws.get_profile(str(payload.get("sub") or ""))

@@ -10,7 +10,7 @@ const FONT_CODE_STACK =
 export const metadata: Metadata = {
   title: 'VoltAegis',
   description:
-    'On-device multi-modal diagnostic engine: content-addressed store, working-set governor, live module runtime, 25 validation engines, NanoAegis security core, and a 60-case verification suite.',
+    'On-device multi-modal diagnostic engine: content-addressed store, working-set governor, live module runtime, 25 validation engines, NanoAegis security core, and a 31-case verification suite.',
   applicationName: 'VoltAegis',
   appleWebApp: {
     capable: true,
@@ -18,9 +18,9 @@ export const metadata: Metadata = {
     statusBarStyle: 'black-translucent',
   },
   formatDetection: { telephone: false },
-  manifest: '/nano-sandbox/manifest.webmanifest',
+  manifest: '/manifest.webmanifest',
   icons: {
-    icon: [{ url: '/nano-sandbox/icon.svg', type: 'image/svg+xml' }],
+    icon: [{ url: '/icon.svg', type: 'image/svg+xml' }],
   },
 }
 
@@ -29,8 +29,6 @@ export const viewport: Viewport = {
   themeColor: '#0B0F14',
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
   viewportFit: 'cover',
 }
 

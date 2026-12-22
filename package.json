@@ -4,24 +4,24 @@
   "private": true,
   "description": "VoltAegis — NHSE + NASE dual-target (static web + Capacitor native)",
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev -p 3000 -H 0.0.0.0",
     "build": "next build",
-    "start": "next start",
+    "start": "next start -p 3000 -H 0.0.0.0",
     "lint": "eslint .",
     "export": "next build",
     "cap:sync": "npx cap sync",
     "cap:ios": "npx cap open ios",
     "cap:android": "npx cap open android",
-    "native:prepare": "pnpm build && npx cap sync",
-    "native:ios": "pnpm native:prepare && npx cap open ios",
-    "native:android": "pnpm native:prepare && npx cap open android"
+    "native:prepare": "npm run build && npx cap sync",
+    "native:ios": "npm run native:prepare && npx cap open ios",
+    "native:android": "npm run native:prepare && npx cap open android"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^1.16.0",
-    "next": "16.3.0",
+    "next": "^16.5.3",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "shadcn": "^4.8.0",
@@ -39,9 +39,7 @@
     "tailwindcss": "^4.3.3",
     "typescript": "5.7.3"
   },
-  "pnpm": {
-    "overrides": {
-      "hono": "4.12.25"
-    }
+  "overrides": {
+    "hono": "4.12.25"
   }
 }

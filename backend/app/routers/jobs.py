@@ -18,13 +18,18 @@ from app.config import Settings, get_settings
 from app.models import Job, ValidationRequest
 from app.orchestrator import jobs as job_store
 from app.orchestrator.sandbox import run_in_sandbox
+from app.routers.auth import current_user
 from app.validators import get_validator
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
 
 @router.post("", response_model=Job)
-def submit_job(request: ValidationRequest, settings: Settings = Depends(get_settings)) -> Job:
+def submit_job(
+    request: ValidationRequest,
+    settings: Settings = Depends(get_settings),
+    _user: dict[str, object] = Depends(current_user),
+) -> Job:
     if get_validator(request.validator_id) is None:
         raise HTTPException(status_code=404, detail=f"Unknown validator_id '{request.validator_id}'. See GET /validators.")
 
@@ -48,12 +53,12 @@ def submit_job(request: ValidationRequest, settings: Settings = Depends(get_sett
 
 
 @router.get("", response_model=list[Job])
-def get_jobs(limit: int = 50) -> list[Job]:
+def get_jobs(limit: int = 50, _user: dict[str, object] = Depends(current_user)) -> list[Job]:
     return job_store.list_jobs(limit=limit)
 
 
 @router.get("/{job_id}", response_model=Job)
-def get_job(job_id: str) -> Job:
+def get_job(job_id: str, _user: dict[str, object] = Depends(current_user)) -> Job:
     job = job_store.get_job(job_id)
     if job is None:
         raise HTTPException(status_code=404, detail=f"No job with id '{job_id}'.")

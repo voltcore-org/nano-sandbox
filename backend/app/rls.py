@@ -66,12 +66,12 @@ def apply_rls(conn: Connection, is_pg: bool) -> None:
         (
             f"{prefix}.threads",
             "threads_owner",
-            f"({service} OR owner_id IS NULL OR owner_id = COALESCE(current_setting('app.user_id', true), ''){owner_or})",
+            f"({service} OR owner_id = COALESCE(current_setting('app.user_id', true), ''){owner_or})",
         ),
         (
             f"{prefix}.projects",
             "projects_owner",
-            f"({service} OR owner_id IS NULL OR owner_id = COALESCE(current_setting('app.user_id', true), ''){owner_or})",
+            f"({service} OR owner_id = COALESCE(current_setting('app.user_id', true), ''){owner_or})",
         ),
     ]
     for table, name, using in policies:

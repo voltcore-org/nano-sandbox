@@ -3,10 +3,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from app.keyharbor import audit, boot, bucket, proxy, tokens, vault
+from app.routers.auth import current_user
 
 router = APIRouter(prefix="/keyharbor", tags=["keyharbor"])
 
@@ -51,6 +52,7 @@ def chat_completions(
     body: ChatIn,
     authorization: str | None = Header(default=None),
     x_keyharbor_service: str | None = Header(default=None, alias="X-KeyHarbor-Service"),
+    _user: dict[str, Any] = Depends(current_user),
 ) -> dict[str, Any]:
     svc = _service(authorization, x_keyharbor_service)
     payload = body.model_dump(exclude_none=True)
@@ -67,6 +69,7 @@ def embeddings(
     body: EmbedIn,
     authorization: str | None = Header(default=None),
     x_keyharbor_service: str | None = Header(default=None, alias="X-KeyHarbor-Service"),
+    _user: dict[str, Any] = Depends(current_user),
 ) -> dict[str, Any]:
     svc = _service(authorization, x_keyharbor_service)
     result = proxy.embeddings(svc, body.model_dump())
@@ -81,17 +84,22 @@ def embeddings(
 def mint_token(
     body: MintIn,
     x_keyharbor_mint: str | None = Header(default=None, alias="X-KeyHarbor-Mint"),
+    _user: dict[str, Any] = Depends(current_user),
 ) -> dict[str, Any]:
     import hashlib
     import hmac
     import os
 
-    from app.config import get_settings
+    from app.config import get_settings, resolve_signing_secret
 
     settings = get_settings()
     expect = (os.environ.get("NANO_SANDBOX_KEYHARBOR_MINT") or "").strip()
     if not expect:
-        expect = hashlib.sha256((settings.kms_seed or "").encode("utf-8") + b"|mint").hexdigest()[:24]
+        try:
+            secret = resolve_signing_secret(settings)
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail="kms_seed_not_configured") from exc
+        expect = hashlib.sha256(secret.encode("utf-8") + b"|mint").hexdigest()[:24]
     got = (x_keyharbor_mint or "").strip()
     if not got or not hmac.compare_digest(got, expect):
         raise HTTPException(status_code=401, detail="mint_forbidden")
@@ -100,7 +108,7 @@ def mint_token(
 
 
 @router.get("/audit")
-def audit_get(limit: int = 20) -> dict[str, Any]:
+def audit_get(limit: int = 20, _user: dict[str, Any] = Depends(current_user)) -> dict[str, Any]:
     return {"events": audit.recent(limit), "vault": vault.status(), "buckets": bucket.snapshot()}
 
 

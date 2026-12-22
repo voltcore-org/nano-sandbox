@@ -3,13 +3,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from app.config import get_settings
 from app.proofpatch import verify
 from app.causalrail_ingest import notify_proofpatch_failure
 from app.incidentdojo.hooks import notify_from_proofpatch
+from app.routers.auth import current_user
 
 router = APIRouter(prefix="/proofpatch", tags=["proofpatch"])
 
@@ -22,7 +23,10 @@ class VerifyIn(BaseModel):
 
 
 @router.post("/verify")
-def proofpatch_verify(body: VerifyIn) -> dict[str, Any]:
+def proofpatch_verify(
+    body: VerifyIn,
+    _user: dict[str, Any] = Depends(current_user),
+) -> dict[str, Any]:
     settings = get_settings()
     allowed = tuple(
         r.strip()
@@ -33,7 +37,7 @@ def proofpatch_verify(body: VerifyIn) -> dict[str, Any]:
         repo=body.repo,
         base=body.base or "main",
         patch=body.patch,
-        enabled=bool(getattr(settings, "proofpatch_enabled", True)),
+        enabled=bool(getattr(settings, "proofpatch_enabled", False)),
         allowed_repos=allowed,
         timeout=float(getattr(settings, "proofpatch_timeout_seconds", 90.0)),
     )
@@ -59,6 +63,6 @@ def proofpatch_health() -> dict[str, Any]:
     settings = get_settings()
     return {
         "ok": True,
-        "enabled": bool(getattr(settings, "proofpatch_enabled", True)),
+        "enabled": bool(getattr(settings, "proofpatch_enabled", False)),
         "endpoint": "POST /proofpatch/verify",
     }

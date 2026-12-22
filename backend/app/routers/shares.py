@@ -5,8 +5,10 @@ import time
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+
+from app.routers.auth import current_user
 
 router = APIRouter(prefix="/shares", tags=["shares"])
 
@@ -31,7 +33,10 @@ def _purge() -> None:
 
 
 @router.post("")
-def create_share(body: ShareIn) -> dict[str, Any]:
+def create_share(
+    body: ShareIn,
+    user: dict[str, Any] = Depends(current_user),
+) -> dict[str, Any]:
     _purge()
     share_id = uuid.uuid4().hex[:12]
     cleaned = []
@@ -51,6 +56,7 @@ def create_share(body: ShareIn) -> dict[str, Any]:
         )
     _STORE[share_id] = {
         "id": share_id,
+        "owner_id": user["id"],
         "title": (body.title or "Shared chat")[:160],
         "messages": cleaned[:200],
         "created_at": time.time(),

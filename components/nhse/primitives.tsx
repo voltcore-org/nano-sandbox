@@ -126,7 +126,7 @@ export function ActionButton({
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        "inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-md px-3 font-mono text-[11px] uppercase tracking-[0.1em] transition-colors disabled:opacity-40",
+        "inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1.5 rounded-md px-3 font-mono text-[11px] uppercase tracking-[0.1em] transition-colors disabled:opacity-40",
         variant === "solid" && "bg-primary text-primary-foreground active:bg-primary/85",
         variant === "ghost" && "border border-border text-foreground active:bg-accent",
         variant === "fault" && "border border-destructive/45 text-destructive active:bg-destructive/10",
@@ -164,6 +164,7 @@ export function Row({
       onClick={onClick}
       className={cn(
         base,
+        "min-h-[44px]",
         active ? "border-primary/50 bg-primary/10" : "border-border bg-background/40 active:bg-accent",
       )}
     >

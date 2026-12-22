@@ -3,10 +3,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from app import workspace_db as ws
+from app.routers.auth import current_user
 
 router = APIRouter(prefix="/workspace", tags=["workspace"])
 
@@ -40,50 +41,61 @@ def _guard() -> None:
 
 
 @router.get("/projects")
-def get_projects() -> dict[str, Any]:
+def get_projects(user: dict[str, Any] = Depends(current_user)) -> dict[str, Any]:
     _guard()
     try:
-        return {"projects": ws.list_projects()}
+        return {"projects": ws.list_projects(user["id"])}
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=500, detail=f"list_projects: {exc}") from exc
 
 
 @router.post("/projects")
-def post_project(body: ProjectIn) -> dict[str, Any]:
+def post_project(body: ProjectIn, user: dict[str, Any] = Depends(current_user)) -> dict[str, Any]:
     _guard()
-    return ws.create_project(body.name)
+    return ws.create_project(body.name, user["id"])
 
 
 @router.delete("/projects/{pid}")
-def remove_project(pid: str) -> dict[str, str]:
+def remove_project(pid: str, user: dict[str, Any] = Depends(current_user)) -> dict[str, str]:
     _guard()
-    ws.delete_project(pid)
+    ws.delete_project(pid, user["id"])
     return {"ok": "deleted"}
 
 
 @router.put("/threads")
-def put_thread(body: ThreadIn) -> dict[str, Any]:
+def put_thread(body: ThreadIn, user: dict[str, Any] = Depends(current_user)) -> dict[str, Any]:
     _guard()
-    return ws.upsert_thread(body.model_dump())
+    try:
+        return ws.upsert_thread(body.model_dump(), user["id"])
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail="forbidden") from exc
 
 
 @router.get("/threads/search")
-def search(q: str = "", archived: bool | None = None) -> dict[str, Any]:
+def search(
+    q: str = "",
+    archived: bool | None = None,
+    user: dict[str, Any] = Depends(current_user),
+) -> dict[str, Any]:
     _guard()
-    return {"q": q, "results": ws.search_threads(q, archived=archived)}
+    return {"q": q, "results": ws.search_threads(q, user["id"], archived=archived)}
 
 
 @router.patch("/threads/{tid}")
-def patch_thread(tid: str, body: ArchiveIn) -> dict[str, str]:
+def patch_thread(
+    tid: str,
+    body: ArchiveIn,
+    user: dict[str, Any] = Depends(current_user),
+) -> dict[str, str]:
     _guard()
-    ws.set_archived(tid, body.archived)
+    ws.set_archived(tid, body.archived, user["id"])
     if "project_id" in body.model_fields_set:
-        ws.set_project(tid, body.project_id)
+        ws.set_project(tid, body.project_id, user["id"])
     return {"ok": "updated"}
 
 
 @router.delete("/threads/{tid}")
-def remove_thread(tid: str) -> dict[str, str]:
+def remove_thread(tid: str, user: dict[str, Any] = Depends(current_user)) -> dict[str, str]:
     _guard()
-    ws.delete_thread(tid)
+    ws.delete_thread(tid, user["id"])
     return {"ok": "deleted"}

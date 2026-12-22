@@ -41,6 +41,7 @@ def init_workspace(database_url: str) -> None:
                     CREATE TABLE IF NOT EXISTS {prefix}projects (
                       id TEXT PRIMARY KEY,
                       name TEXT NOT NULL,
+                      owner_id TEXT NOT NULL DEFAULT '',
                       created_at DOUBLE PRECISION NOT NULL
                     )
                     """
@@ -57,6 +58,7 @@ def init_workspace(database_url: str) -> None:
                       archived INTEGER NOT NULL DEFAULT 0,
                       pinned INTEGER NOT NULL DEFAULT 0,
                       project_id TEXT,
+                      owner_id TEXT NOT NULL DEFAULT '',
                       updated_at DOUBLE PRECISION NOT NULL,
                       created_at DOUBLE PRECISION NOT NULL
                     )
@@ -105,38 +107,48 @@ def _require() -> Engine:
     return _engine
 
 
-def list_projects() -> list[dict[str, Any]]:
+def list_projects(owner_id: str) -> list[dict[str, Any]]:
     eng = _require()
     with eng.connect() as conn:
         rows = conn.execute(
-            text(f"SELECT id, name, created_at FROM {_prefix()}projects ORDER BY created_at DESC")
+            text(
+                f"SELECT id, name, owner_id, created_at FROM {_prefix()}projects "
+                "WHERE owner_id = :owner_id ORDER BY created_at DESC"
+            ),
+            {"owner_id": owner_id},
         ).mappings()
         return [dict(r) for r in rows]
 
 
-def create_project(name: str) -> dict[str, Any]:
+def create_project(name: str, owner_id: str) -> dict[str, Any]:
     pid = uuid.uuid4().hex[:12]
-    row = {"id": pid, "name": (name or "Folder").strip()[:80], "created_at": time.time()}
+    row = {"id": pid, "name": (name or "Folder").strip()[:80], "owner_id": owner_id, "created_at": time.time()}
     eng = _require()
     with eng.begin() as conn:
         conn.execute(
-            text(f"INSERT INTO {_prefix()}projects (id, name, created_at) VALUES (:id, :name, :created_at)"),
+            text(
+                f"INSERT INTO {_prefix()}projects (id, name, owner_id, created_at) "
+                "VALUES (:id, :name, :owner_id, :created_at)"
+            ),
             row,
         )
     return row
 
 
-def delete_project(pid: str) -> None:
+def delete_project(pid: str, owner_id: str) -> None:
     eng = _require()
     with eng.begin() as conn:
         conn.execute(
-            text(f"UPDATE {_prefix()}threads SET project_id = NULL WHERE project_id = :id"),
-            {"id": pid},
+            text(f"UPDATE {_prefix()}threads SET project_id = NULL WHERE project_id = :id AND owner_id = :owner_id"),
+            {"id": pid, "owner_id": owner_id},
         )
-        conn.execute(text(f"DELETE FROM {_prefix()}projects WHERE id = :id"), {"id": pid})
+        conn.execute(
+            text(f"DELETE FROM {_prefix()}projects WHERE id = :id AND owner_id = :owner_id"),
+            {"id": pid, "owner_id": owner_id},
+        )
 
 
-def upsert_thread(payload: dict[str, Any]) -> dict[str, Any]:
+def upsert_thread(payload: dict[str, Any], owner_id: str) -> dict[str, Any]:
     now = time.time()
     row = {
         "id": payload["id"],
@@ -146,19 +158,26 @@ def upsert_thread(payload: dict[str, Any]) -> dict[str, Any]:
         "archived": 1 if payload.get("archived") else 0,
         "pinned": 1 if payload.get("pinned") else 0,
         "project_id": payload.get("project_id") or None,
+        "owner_id": owner_id,
         "updated_at": payload.get("updated_at") or now,
         "created_at": payload.get("created_at") or now,
     }
     eng = _require()
     p = _prefix()
     with eng.begin() as conn:
+        existing = conn.execute(
+            text(f"SELECT owner_id FROM {p}threads WHERE id = :id"),
+            {"id": row["id"]},
+        ).first()
+        if existing is not None and (existing[0] or "") != owner_id:
+            raise PermissionError("thread_forbidden")
         conn.execute(
             text(
                 f"""
                 INSERT INTO {p}threads
-                  (id, title, preview, haystack, archived, pinned, project_id, updated_at, created_at)
+                  (id, title, preview, haystack, archived, pinned, project_id, owner_id, updated_at, created_at)
                 VALUES
-                  (:id, :title, :preview, :haystack, :archived, :pinned, :project_id, :updated_at, :created_at)
+                  (:id, :title, :preview, :haystack, :archived, :pinned, :project_id, :owner_id, :updated_at, :created_at)
                 ON CONFLICT (id) DO UPDATE SET
                   title = excluded.title,
                   preview = excluded.preview,
@@ -167,6 +186,7 @@ def upsert_thread(payload: dict[str, Any]) -> dict[str, Any]:
                   pinned = excluded.pinned,
                   project_id = excluded.project_id,
                   updated_at = excluded.updated_at
+                WHERE {p}threads.owner_id = :owner_id
                 """
             ),
             row,
@@ -174,11 +194,11 @@ def upsert_thread(payload: dict[str, Any]) -> dict[str, Any]:
     return row
 
 
-def search_threads(q: str, archived: bool | None = None, limit: int = 40) -> list[dict[str, Any]]:
+def search_threads(q: str, owner_id: str, archived: bool | None = None, limit: int = 40) -> list[dict[str, Any]]:
     eng = _require()
     p = _prefix()
-    where = ["1=1"]
-    params: dict[str, Any] = {"lim": limit}
+    where = ["owner_id = :owner_id"]
+    params: dict[str, Any] = {"owner_id": owner_id, "lim": limit}
     if q:
         where.append("(lower(title) LIKE :q OR lower(preview) LIKE :q OR lower(haystack) LIKE :q)")
         params["q"] = "%" + q.lower() + "%"
@@ -187,7 +207,7 @@ def search_threads(q: str, archived: bool | None = None, limit: int = 40) -> lis
     elif archived is False:
         where.append("archived = 0")
     sql = f"""
-      SELECT id, title, preview, haystack, archived, pinned, project_id, updated_at, created_at
+      SELECT id, title, preview, haystack, archived, pinned, project_id, owner_id, updated_at, created_at
       FROM {p}threads
       WHERE {' AND '.join(where)}
       ORDER BY pinned DESC, updated_at DESC
@@ -204,35 +224,38 @@ def search_threads(q: str, archived: bool | None = None, limit: int = 40) -> lis
         return out
 
 
-def set_archived(tid: str, archived: bool) -> None:
+def set_archived(tid: str, archived: bool, owner_id: str) -> None:
     eng = _require()
     with eng.begin() as conn:
         conn.execute(
-            text(f"UPDATE {_prefix()}threads SET archived = :a, updated_at = :t WHERE id = :id"),
-            {"a": 1 if archived else 0, "t": time.time(), "id": tid},
+            text(f"UPDATE {_prefix()}threads SET archived = :a, updated_at = :t WHERE id = :id AND owner_id = :owner_id"),
+            {"a": 1 if archived else 0, "t": time.time(), "id": tid, "owner_id": owner_id},
         )
 
 
-def set_project(tid: str, project_id: str | None) -> None:
+def set_project(tid: str, project_id: str | None, owner_id: str) -> None:
     eng = _require()
     with eng.begin() as conn:
         conn.execute(
-            text(f"UPDATE {_prefix()}threads SET project_id = :p, updated_at = :t WHERE id = :id"),
-            {"p": project_id, "t": time.time(), "id": tid},
+            text(f"UPDATE {_prefix()}threads SET project_id = :p, updated_at = :t WHERE id = :id AND owner_id = :owner_id"),
+            {"p": project_id, "t": time.time(), "id": tid, "owner_id": owner_id},
         )
 
 
-def delete_thread(tid: str) -> None:
+def delete_thread(tid: str, owner_id: str) -> None:
     eng = _require()
     with eng.begin() as conn:
-        conn.execute(text(f"DELETE FROM {_prefix()}threads WHERE id = :id"), {"id": tid})
+        conn.execute(
+            text(f"DELETE FROM {_prefix()}threads WHERE id = :id AND owner_id = :owner_id"),
+            {"id": tid, "owner_id": owner_id},
+        )
 
 
 import hashlib
 import json
 import os
 
-from app.config import get_settings
+from app.config import resolve_signing_secret
 
 
 def _hash_password(password: str, salt_hex: str | None = None) -> str:
@@ -250,7 +273,7 @@ def verify_password(password: str, stored: str) -> bool:
 
 
 def _xor_cipher(plain: str) -> str:
-    seed = (get_settings().kms_seed or "nano-sandbox-dev-kms-seed-change-me").encode()
+    seed = resolve_signing_secret().encode("utf-8")
     digest = hashlib.sha256(seed).digest()
     raw = plain.encode("utf-8")
     out = bytes(b ^ digest[i % len(digest)] for i, b in enumerate(raw))
@@ -260,7 +283,7 @@ def _xor_cipher(plain: str) -> str:
 def _xor_plain(cipher_hex: str) -> str:
     if not cipher_hex:
         return ""
-    seed = (get_settings().kms_seed or "nano-sandbox-dev-kms-seed-change-me").encode()
+    seed = resolve_signing_secret().encode("utf-8")
     digest = hashlib.sha256(seed).digest()
     raw = bytes.fromhex(cipher_hex)
     out = bytes(b ^ digest[i % len(digest)] for i, b in enumerate(raw))

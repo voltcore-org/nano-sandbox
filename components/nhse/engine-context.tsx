@@ -21,6 +21,7 @@ interface EngineContextValue {
   revision: number
   error: string | null
   refresh: () => void
+  continueInMemory: () => void
 }
 
 const EngineContext = createContext<EngineContextValue>({
@@ -28,7 +29,34 @@ const EngineContext = createContext<EngineContextValue>({
   revision: 0,
   error: null,
   refresh: () => {},
+  continueInMemory: () => {},
 })
+
+const BOOT_TIMEOUT_MS = 6000
+
+async function bootEngineWithFallback(): Promise<NanoHabitatEngine> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      NanoHabitatEngine.create(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Engine boot timed out")), BOOT_TIMEOUT_MS)
+      }),
+    ])
+  } catch {
+    return await NanoHabitatEngine.createEphemeral()
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
+}
+
+let engineCreateChain: Promise<unknown> = Promise.resolve()
+
+function createEngineSerialized(): Promise<NanoHabitatEngine> {
+  const next = engineCreateChain.catch(() => undefined).then(() => bootEngineWithFallback())
+  engineCreateChain = next.catch(() => undefined)
+  return next
+}
 
 export function EngineProvider({ children }: { children: ReactNode }) {
   const [engine, setEngine] = useState<NanoHabitatEngine | null>(null)
@@ -39,7 +67,7 @@ export function EngineProvider({ children }: { children: ReactNode }) {
     let disposed = false
     let instance: NanoHabitatEngine | null = null
 
-    NanoHabitatEngine.create()
+    createEngineSerialized()
       .then((created) => {
         if (disposed) {
           created.dispose()
@@ -50,7 +78,9 @@ export function EngineProvider({ children }: { children: ReactNode }) {
         setRevision((r) => r + 1)
       })
       .catch((cause: unknown) => {
-        setError(cause instanceof Error ? cause.message : String(cause))
+        if (!disposed) {
+          setError(cause instanceof Error ? cause.message : String(cause))
+        }
       })
 
     return () => {
@@ -66,8 +96,26 @@ export function EngineProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(() => setRevision((r) => r + 1), [])
 
+  const continueInMemory = useCallback(() => {
+    NanoHabitatEngine.createEphemeral()
+      .then((created) => {
+        setEngine((prev) => {
+          if (prev) {
+            created.dispose()
+            return prev
+          }
+          return created
+        })
+        setError(null)
+        setRevision((r) => r + 1)
+      })
+      .catch((cause: unknown) => {
+        setError(cause instanceof Error ? cause.message : String(cause))
+      })
+  }, [])
+
   return (
-    <EngineContext.Provider value={{ engine, revision, error, refresh }}>
+    <EngineContext.Provider value={{ engine, revision, error, refresh, continueInMemory }}>
       {children}
     </EngineContext.Provider>
   )

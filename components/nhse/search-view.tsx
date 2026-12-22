@@ -54,7 +54,7 @@ export function SearchView({ onOpenHabitat }: { onOpenHabitat: (id: string) => v
             aria-label="Search query"
             autoCapitalize="off"
             autoCorrect="off"
-            className="min-h-10 min-w-0 flex-1 rounded-md border border-input bg-background px-3 font-mono text-sm outline-none placeholder:text-muted-foreground/60 focus-visible:border-primary/60"
+            className="min-h-[44px] min-w-0 flex-1 rounded-md border border-input bg-background px-3 font-mono text-sm outline-none placeholder:text-muted-foreground/60 focus-visible:border-primary/60"
           />
           {query ? <ActionButton onClick={() => setQuery("")}>clear</ActionButton> : null}
         </div>
@@ -80,7 +80,7 @@ export function SearchView({ onOpenHabitat }: { onOpenHabitat: (id: string) => v
                 <button
                   type="button"
                   onClick={() => onOpenHabitat(hit.habitatId)}
-                  className="flex w-full flex-col gap-1 rounded-md border border-border bg-background/40 px-2.5 py-2 text-left active:bg-accent"
+                  className="flex min-h-[44px] w-full flex-col gap-1 rounded-md border border-border bg-background/40 px-2.5 py-2 text-left active:bg-accent"
                 >
                   <span className="flex items-center justify-between gap-2">
                     <span className="truncate font-mono text-xs">{hit.path}</span>

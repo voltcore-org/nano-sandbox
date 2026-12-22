@@ -170,7 +170,7 @@ export function RemoteView() {
               value={urlInput}
               onChange={(event) => setUrlInput(event.target.value)}
               placeholder="https://your-backend.example.com"
-              className="min-w-0 flex-1 rounded-md border border-border bg-background/40 px-2.5 py-2 font-mono text-[11px] text-foreground placeholder:text-muted-foreground/60"
+              className="min-h-[44px] min-w-0 flex-1 rounded-md border border-border bg-background/40 px-2.5 py-2 font-mono text-[11px] text-foreground placeholder:text-muted-foreground/60"
             />
             <ActionButton variant="solid" onClick={handleSave}>
               save
@@ -205,8 +205,8 @@ export function RemoteView() {
                   onClick={() => handleValidatorPick(v.id)}
                   className={
                     v.id === selectedValidator
-                      ? "rounded-sm border border-primary/50 bg-primary/10 px-2 py-1 font-mono text-[11px] text-primary"
-                      : "rounded-sm border border-border px-2 py-1 font-mono text-[11px] text-muted-foreground active:bg-accent"
+                      ? "min-h-[44px] rounded-sm border border-primary/50 bg-primary/10 px-2 py-1 font-mono text-[11px] text-primary"
+                      : "min-h-[44px] rounded-sm border border-border px-2 py-1 font-mono text-[11px] text-muted-foreground active:bg-accent"
                   }
                 >
                   {v.id}
@@ -235,7 +235,7 @@ export function RemoteView() {
                   value={seedText}
                   onChange={(event) => setSeedText(event.target.value)}
                   placeholder="e.g. 42"
-                  className="rounded-md border border-border bg-background/40 px-2.5 py-2 font-mono text-[11px] text-foreground placeholder:text-muted-foreground/60"
+                  className="min-h-[44px] rounded-md border border-border bg-background/40 px-2.5 py-2 font-mono text-[11px] text-foreground placeholder:text-muted-foreground/60"
                 />
               </label>
               <label className="flex flex-1 flex-col gap-1">
@@ -246,7 +246,7 @@ export function RemoteView() {
                   value={label}
                   onChange={(event) => setLabel(event.target.value)}
                   placeholder="e.g. agent-run-3"
-                  className="rounded-md border border-border bg-background/40 px-2.5 py-2 font-mono text-[11px] text-foreground placeholder:text-muted-foreground/60"
+                  className="min-h-[44px] rounded-md border border-border bg-background/40 px-2.5 py-2 font-mono text-[11px] text-foreground placeholder:text-muted-foreground/60"
                 />
               </label>
             </div>

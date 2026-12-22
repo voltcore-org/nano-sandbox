@@ -180,7 +180,7 @@ export function ChatView({ habitatId }: { habitatId: string }) {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Ask NNACC… e.g. run USSE on 400 lb load"
-            className="min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 py-2 font-mono text-[12px] outline-none focus:border-primary"
+            className="min-h-[44px] min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 py-2 font-mono text-[12px] outline-none focus:border-primary"
             disabled={busy}
             aria-label="Chat message"
           />

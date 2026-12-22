@@ -71,7 +71,7 @@ const HUBS: HubDef[] = [
     tabs: [
       { id: "run", label: "Local run", does: "Execute modules inside the selected habitat", icon: Terminal },
       { id: "remote", label: "Remote jobs", does: "Submit JSON jobs to the backend engine API", icon: Cloud },
-      { id: "verify", label: "Self-test", does: "Built-in 60-case NHSE verification suite", icon: ShieldCheck },
+      { id: "verify", label: "Self-test", does: "Built-in 31-case NHSE verification suite", icon: ShieldCheck },
       { id: "security", label: "NASE", does: "Security agents, attestation, Tool-Gateway", icon: Shield },
       { id: "chat", label: "NNACC", does: "Native chat core · tool routing · habitat memory", icon: MessageSquare },
     ],
@@ -156,10 +156,72 @@ export function Shell() {
   )
 }
 
+function isTextControl(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  const tag = target.tagName
+  if (tag === "TEXTAREA" || tag === "SELECT") return true
+  if (tag === "INPUT") {
+    const type = ((target as HTMLInputElement).type || "text").toLowerCase()
+    return !["checkbox", "radio", "button", "submit", "reset", "file", "range", "color"].includes(type)
+  }
+  return target.isContentEditable
+}
+
 function ShellBody() {
-  const { engine, error } = useEngine()
+  const { engine, error, continueInMemory } = useEngine()
   const [tab, setTab] = useState<TabId>("overview")
   const [activeId, setActiveId] = useState<string | null>(null)
+  const [slowBoot, setSlowBoot] = useState(false)
+  const [inputFocused, setInputFocused] = useState(false)
+
+  useEffect(() => {
+    if (engine) return setSlowBoot(false)
+    const timer = window.setTimeout(() => setSlowBoot(true), 7000)
+    return () => window.clearTimeout(timer)
+  }, [engine])
+
+  useEffect(() => {
+    let blurTimer: number | undefined
+    const checkViewportKeyboard = () =>
+      Boolean(window.visualViewport && window.visualViewport.height < window.innerHeight * 0.82)
+
+    const onFocusIn = (e: FocusEvent) => {
+      if (blurTimer !== undefined) {
+        window.clearTimeout(blurTimer)
+        blurTimer = undefined
+      }
+      if (isTextControl(e.target) || checkViewportKeyboard()) {
+        setInputFocused(true)
+      }
+    }
+
+    const onFocusOut = () => {
+      if (blurTimer !== undefined) window.clearTimeout(blurTimer)
+      blurTimer = window.setTimeout(() => {
+        if (!isTextControl(document.activeElement) && !checkViewportKeyboard()) {
+          setInputFocused(false)
+        }
+      }, 120)
+    }
+
+    const onViewportResize = () => {
+      if (checkViewportKeyboard()) {
+        setInputFocused(true)
+      } else if (!isTextControl(document.activeElement)) {
+        setInputFocused(false)
+      }
+    }
+
+    document.addEventListener("focusin", onFocusIn)
+    document.addEventListener("focusout", onFocusOut)
+    window.visualViewport?.addEventListener("resize", onViewportResize)
+    return () => {
+      if (blurTimer !== undefined) window.clearTimeout(blurTimer)
+      document.removeEventListener("focusin", onFocusIn)
+      document.removeEventListener("focusout", onFocusOut)
+      window.visualViewport?.removeEventListener("resize", onViewportResize)
+    }
+  }, [])
 
   const habitats = useEngineQuery((e) => e.listHabitats(), [])
   const capacity = useEngineQuery((e) => e.capacity(), [])
@@ -185,7 +247,7 @@ function ShellBody() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="flex min-h-[100dvh] flex-col">
       <header
         className="sticky top-0 z-20 border-b border-border bg-background/85 backdrop-blur-md"
         style={{ paddingTop: "env(safe-area-inset-top)" }}
@@ -226,9 +288,14 @@ function ShellBody() {
 
       <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-3">
         {!engine ? (
-          <p className="py-16 text-center font-mono text-xs text-muted-foreground">
-            opening container…
-          </p>
+          <div className="py-16 text-center font-mono text-xs text-muted-foreground">
+            <p>opening container…</p>
+            {slowBoot && (
+              <button type="button" onClick={continueInMemory} className="mt-4 min-h-[44px] rounded border border-border px-3 text-[11px] text-foreground">
+                Retry / Continue in Memory
+              </button>
+            )}
+          </div>
         ) : tab === "overview" ? (
           <OverviewPanel />
         ) : tab === "account" ? (
@@ -269,46 +336,48 @@ function ShellBody() {
         )}
       </main>
 
-      <nav
-        className="sticky bottom-0 z-20 border-t border-border bg-background/90 backdrop-blur-md"
-        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
-        aria-label="App sections"
-      >
-        <div className="mx-auto w-full max-w-2xl space-y-1.5 px-2 py-1.5">
-          {HUBS.map((hub) => (
-            <div key={hub.id}>
-              <div className="flex items-baseline justify-between gap-2 px-1 pb-0.5">
-                <p className="font-mono text-[8px] uppercase tracking-[0.12em] text-muted-foreground/70">
-                  {hub.label}
-                </p>
-                <p className="truncate font-mono text-[8px] text-muted-foreground/45">{hub.blurb}</p>
+      {!inputFocused ? (
+        <nav
+          className="sticky bottom-0 z-20 border-t border-border bg-background/90 backdrop-blur-md"
+          style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+          aria-label="App sections"
+        >
+          <div className="mx-auto w-full max-w-2xl space-y-1.5 px-2 py-1.5">
+            {HUBS.map((hub) => (
+              <div key={hub.id}>
+                <div className="flex items-baseline justify-between gap-2 px-1 pb-0.5">
+                  <p className="font-mono text-[8px] uppercase tracking-[0.12em] text-muted-foreground/70">
+                    {hub.label}
+                  </p>
+                  <p className="truncate font-mono text-[8px] text-muted-foreground/45">{hub.blurb}</p>
+                </div>
+                <ul className="scroll-panel flex gap-1 overflow-x-auto">
+                  {hub.tabs.map(({ id, label, icon: Icon }) => {
+                    const selected = tab === id
+                    return (
+                      <li key={id} className="min-w-0 flex-1">
+                        <button
+                          type="button"
+                          onClick={() => setTab(id)}
+                          aria-current={selected ? "page" : undefined}
+                          title={ALL_TABS.find((t) => t.id === id)?.does}
+                          className={cn(
+                            "flex min-h-11 w-full min-w-12 flex-col items-center justify-center gap-0.5 rounded-md transition-colors",
+                            selected ? "bg-primary/10 text-primary" : "text-muted-foreground active:bg-accent",
+                          )}
+                        >
+                          <Icon className="size-3.5" aria-hidden="true" />
+                          <span className="font-mono text-[8px] uppercase tracking-[0.06em]">{label}</span>
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
               </div>
-              <ul className="scroll-panel flex gap-1 overflow-x-auto">
-                {hub.tabs.map(({ id, label, icon: Icon }) => {
-                  const selected = tab === id
-                  return (
-                    <li key={id} className="min-w-0 flex-1">
-                      <button
-                        type="button"
-                        onClick={() => setTab(id)}
-                        aria-current={selected ? "page" : undefined}
-                        title={ALL_TABS.find((t) => t.id === id)?.does}
-                        className={cn(
-                          "flex min-h-11 w-full min-w-12 flex-col items-center justify-center gap-0.5 rounded-md transition-colors",
-                          selected ? "bg-primary/10 text-primary" : "text-muted-foreground active:bg-accent",
-                        )}
-                      >
-                        <Icon className="size-3.5" aria-hidden="true" />
-                        <span className="font-mono text-[8px] uppercase tracking-[0.06em]">{label}</span>
-                      </button>
-                    </li>
-                  )
-                })}
-              </ul>
-            </div>
-          ))}
-        </div>
-      </nav>
+            ))}
+          </div>
+        </nav>
+      ) : null}
     </div>
   )
 }

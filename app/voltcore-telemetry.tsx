@@ -4,15 +4,17 @@ import { useEffect } from 'react'
 
 const EVENTS_URL = 'https://core-api.dominic-calandro1991.workers.dev/api/v1/events'
 const SOURCE = 'nano-sandbox'
+const TENANT_ID = process.env.NEXT_PUBLIC_VOLTCORE_TENANT_ID || ''
 
 let execErrors = 0
 
 function emit(type: string, severity: string, payload: Record<string, unknown>): void {
+  if (!TENANT_ID) return
   try {
     fetch(EVENTS_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ source: SOURCE, type, severity, payload }),
+      body: JSON.stringify({ tenant_id: TENANT_ID, source: SOURCE, type, severity, payload }),
       keepalive: true,
     }).catch(() => {})
   } catch {
@@ -31,6 +33,7 @@ function health(): Record<string, unknown> {
 
 export function VoltcoreTelemetry(): null {
   useEffect(() => {
+    if (!TENANT_ID) return
     emit('app.event', 'info', { status: 'boot', ...health() })
     const beat = window.setInterval(() => {
       emit('health.heartbeat', 'info', health())

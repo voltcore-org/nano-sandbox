@@ -19,6 +19,14 @@
   var threads = {};
 
   function $(id) { return document.getElementById(id); }
+  function escapeHtml(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
   function remote() {
     try {
       if (global.__NNACC_REMOTE__) return String(global.__NNACC_REMOTE__).replace(/\/$/, "");
@@ -86,7 +94,7 @@
         var blk = document.createElement("div");
         blk.className = "suno-block" + (k === "LYRICS" ? " lyrics" : "");
         var hd = document.createElement("header");
-        hd.innerHTML = "<span>" + k + "</span>";
+        hd.innerHTML = "<span>" + escapeHtml(k) + "</span>";
         var btn = document.createElement("button");
         btn.type = "button";
         btn.className = "suno-copy";
@@ -129,7 +137,7 @@
       var b = document.createElement("button");
       b.type = "button";
       b.className = "artist-card";
-      b.innerHTML = '<span class="ag">' + a.glyph + '</span><span class="an">' + a.name + '</span><span class="al">' + a.lane + "</span>";
+      b.innerHTML = '<span class="ag">' + escapeHtml(a.glyph) + '</span><span class="an">' + escapeHtml(a.name) + '</span><span class="al">' + escapeHtml(a.lane) + "</span>";
       b.addEventListener("click", function () { openArtist(a); });
       grid.appendChild(b);
     });

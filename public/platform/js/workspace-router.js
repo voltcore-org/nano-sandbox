@@ -50,6 +50,15 @@
   var activeRoute = null;
   var root = null;
 
+  function escapeHtml(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
   function el(tag, cls, html) {
     var n = document.createElement(tag);
     if (cls) n.className = cls;
@@ -400,11 +409,11 @@
     var head = el("header", "ws-head");
     head.innerHTML =
       "<h1>" +
-      meta.title +
+      escapeHtml(meta.title) +
       "</h1><p class=\"muted\">φ" +
-      meta.engines[0] +
+      escapeHtml(meta.engines[0]) +
       "–φ" +
-      meta.engines[meta.engines.length - 1] +
+      escapeHtml(meta.engines[meta.engines.length - 1]) +
       " · isolated engine bags</p>";
     if (opts.forcedRepair) {
       var ban = el(
@@ -420,11 +429,8 @@
     meta.engines.forEach(function (id) {
       var iso = global.EngineIsolates.get(id);
       var snap = iso ? iso.getState() : { name: "e" + id, status: "?" };
-      var c = el(
-        "span",
-        "ws-chip status-" + snap.status,
-        "φ" + id + " " + snap.name + " · " + snap.status
-      );
+      var c = el("span", "ws-chip status-" + String(snap.status || "").replace(/[^a-zA-Z0-9_-]/g, ""));
+      c.textContent = "φ" + id + " " + snap.name + " · " + snap.status;
       chips.appendChild(c);
     });
     panel.appendChild(chips);
@@ -434,7 +440,7 @@
     meta.fields.forEach(function (f) {
       if (f.key === "language") return; // deprecated string language field
       var lab = el("label", "ws-field");
-      lab.innerHTML = "<span>" + f.label + "</span>";
+      lab.innerHTML = "<span>" + escapeHtml(f.label) + "</span>";
       var input = document.createElement("input");
       input.type = f.type || "text";
       input.dataset.key = f.key;
@@ -567,10 +573,10 @@
       "<p class=\"muted\">Sole global state: H_sys · engines remain isolated</p></header>" +
       "<div class=\"aegis-metrics\">" +
       "<div class=\"metric\"><span class=\"lbl\">H_sys</span><span class=\"val\" id=\"metric-hsys\">" +
-      snap.hSys +
+      escapeHtml(snap.hSys) +
       "</span></div>" +
       "<div class=\"metric\"><span class=\"lbl\">Threat</span><span class=\"val\" id=\"metric-threat\">" +
-      snap.threat +
+      escapeHtml(snap.threat) +
       "</span></div></div>" +
       "<div class=\"ws-chip-row\" id=\"aegis-phi-row\"></div>" +
       "<button type=\"button\" class=\"ws-primary-btn\" id=\"aegis-probe-btn\">Force Probe</button>";

@@ -3,9 +3,9 @@
  *
  * Native binary execution inside another app is impossible under iOS policy,
  * so the engine runs habitat modules on the platform's own interpreter inside
- * a Web Worker: a separate thread, no DOM handle, no network by construction
- * (the worker source is a blob with no fetch usage), and a hard wall-clock
- * budget enforced from the host thread via terminate().
+ * a Web Worker: a separate thread, no DOM handle, network/loader/storage globals
+ * locked with non-configurable throwing stubs before module eval, and a hard
+ * wall-clock budget enforced from the host thread via terminate().
  *
  * A CommonJS-style loader resolves imports *from the habitat itself*, so a
  * multi-file module graph runs exactly as authored.
@@ -32,6 +32,35 @@ var console = {
   error: function () { __push("error", arguments); },
   debug: function () { __push("log", arguments); }
 };
+
+(function (g) {
+  function __blocked(name) {
+    return function () {
+      throw new Error("NHSE sandbox blocked access to " + name);
+    };
+  }
+  var __apis = ["fetch", "XMLHttpRequest", "importScripts", "WebSocket", "EventSource"];
+  for (var i = 0; i < __apis.length; i++) {
+    Object.defineProperty(g, __apis[i], {
+      value: __blocked(__apis[i]),
+      writable: false,
+      configurable: false,
+      enumerable: false
+    });
+  }
+  var __idbStub = Object.freeze({
+    open: __blocked("indexedDB.open"),
+    deleteDatabase: __blocked("indexedDB.deleteDatabase"),
+    cmp: __blocked("indexedDB.cmp"),
+    databases: __blocked("indexedDB.databases")
+  });
+  Object.defineProperty(g, "indexedDB", {
+    value: __idbStub,
+    writable: false,
+    configurable: false,
+    enumerable: false
+  });
+})(typeof globalThis !== "undefined" ? globalThis : self);
 
 function __normalize(fromPath, specifier) {
   var fromDir = fromPath.indexOf("/") === -1 ? "" : fromPath.slice(0, fromPath.lastIndexOf("/"));

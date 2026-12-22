@@ -62,8 +62,8 @@ class SoftwareTEEProvider(KeyProvider):
     """In-process sealed key. Architectural stand-in for TEE-backed signing."""
 
     def __init__(self, seed: str, key_id: str = "tee-local-v1") -> None:
-        if not seed or seed.startswith("nano-sandbox-dev") and os.environ.get("NANO_SANDBOX_REQUIRE_PROD_KMS") == "1":
-            raise RuntimeError("production requires non-default kms_seed or cloud KMS")
+        if not seed or seed.startswith("nano-sandbox-dev"):
+            raise RuntimeError("kms_seed is required and cannot use a hardcoded dev placeholder")
         sealed = _hkdf_sha256(
             seed.encode("utf-8"),
             salt=b"nase-software-tee",
@@ -136,7 +136,11 @@ def get_key_provider(provider_name: str = "software_tee", seed: str = "") -> Key
         if provider_name == "cloud_kms_stub":
             _provider_singleton = CloudKMSProvider()
         else:
-            _provider_singleton = SoftwareTEEProvider(seed or "nano-sandbox-dev-kms-seed-change-me")
+            resolved = (seed or "").strip()
+            if not resolved:
+                from app.config import resolve_signing_secret
+                resolved = resolve_signing_secret()
+            _provider_singleton = SoftwareTEEProvider(resolved)
         return _provider_singleton
 
 

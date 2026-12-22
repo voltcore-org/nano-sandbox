@@ -45,6 +45,7 @@ export interface Storage {
   getAll<T>(store: StoreName): Promise<T[]>
   count(store: StoreName): Promise<number>
   clearAll(): Promise<void>
+  close?(): void
 }
 
 /**
@@ -203,38 +204,44 @@ function openDatabase(): Promise<IDBDatabase> {
 }
 
 function createIdbStorage(db: IDBDatabase): Storage {
+  const TX_TIMEOUT_MS = 2000
   const run = <T>(store: StoreName, mode: IDBTransactionMode, fn: (os: IDBObjectStore) => Promise<T> | T) =>
     new Promise<T>((resolve, reject) => {
       let result: T
       let settled = false
       const tx = db.transaction(store, mode)
-      tx.oncomplete = () => {
+      const timer = setTimeout(() => {
         if (!settled) {
           settled = true
-          resolve(result)
+          try {
+            tx.abort()
+          } catch {
+            // Transaction already finished.
+          }
+          reject(new Error("IndexedDB transaction timed out"))
         }
+      }, TX_TIMEOUT_MS)
+      const finish = (cb: () => void) => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        cb()
+      }
+      tx.oncomplete = () => {
+        finish(() => resolve(result))
       }
       tx.onerror = () => {
-        if (!settled) {
-          settled = true
-          reject(tx.error ?? new Error("IndexedDB transaction failed"))
-        }
+        finish(() => reject(tx.error ?? new Error("IndexedDB transaction failed")))
       }
       tx.onabort = () => {
-        if (!settled) {
-          settled = true
-          reject(tx.error ?? new Error("IndexedDB transaction aborted"))
-        }
+        finish(() => reject(tx.error ?? new Error("IndexedDB transaction aborted")))
       }
       Promise.resolve(fn(tx.objectStore(store)))
         .then((value) => {
           result = value
         })
         .catch((error) => {
-          if (!settled) {
-            settled = true
-            reject(error)
-          }
+          finish(() => reject(error))
           try {
             tx.abort()
           } catch {
@@ -277,6 +284,13 @@ function createIdbStorage(db: IDBDatabase): Storage {
         })
       }
     },
+    close() {
+      try {
+        db.close()
+      } catch {
+        // Ignore close errors.
+      }
+    },
   }
 }
 
@@ -314,6 +328,10 @@ function createHybridStorage(binaryBackend: Storage, metaBackend: Storage): Stor
     async clearAll() {
       // Clear both backends so residual keys cannot leak across routes.
       await Promise.all([binaryBackend.clearAll(), metaBackend.clearAll()])
+    },
+    close() {
+      binaryBackend.close?.()
+      metaBackend.close?.()
     },
   }
 }

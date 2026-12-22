@@ -15,7 +15,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from app.config import Settings, get_settings
+from app.config import Settings, get_settings, resolve_signing_secret
 from app.nase.attestation import (
     issue_nonce_with_vectors,
     verify_attestation,
@@ -26,6 +26,13 @@ from app.nase.attestation import (
 from app.nase.engine_vectors import export_engine_snapshot
 from app.nase.invariants import DEFAULT_DELTA_SECONDS
 from app.nase.secret_rotation import get_rotator
+from app.routers.auth import current_user
+
+def _signing_seed(settings: Settings) -> str:
+    try:
+        return resolve_signing_secret(settings)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail="kms_seed_not_configured") from exc
 
 router = APIRouter(prefix="/nase", tags=["nase"])
 
@@ -52,7 +59,7 @@ class VaultSyncBody(BaseModel):
 @router.get("/nonce")
 def nase_nonce(settings: Settings = Depends(get_settings)) -> dict[str, Any]:
     return issue_nonce_with_vectors(
-        settings.kms_seed,
+        _signing_seed(settings),
         rotation_seconds=settings.hmac_rotation_seconds,
         grace_seconds=settings.hmac_grace_seconds,
         kms_provider=settings.kms_provider,
@@ -62,7 +69,7 @@ def nase_nonce(settings: Settings = Depends(get_settings)) -> dict[str, Any]:
 @router.get("/engine-vectors")
 def nase_engine_vectors(settings: Settings = Depends(get_settings)) -> dict[str, Any]:
     return export_engine_snapshot(
-        settings.kms_seed,
+        _signing_seed(settings),
         rotation_seconds=settings.hmac_rotation_seconds,
         grace_seconds=settings.hmac_grace_seconds,
         kms_provider=settings.kms_provider,
@@ -80,7 +87,7 @@ def nase_verify(body: VerifyBody, settings: Settings = Depends(get_settings)) ->
         delta_seconds=body.delta_seconds,
         require_nonce=body.require_nonce,
         require_s_attest=body.require_s_attest,
-        attestation_secret=settings.kms_seed,
+        attestation_secret=_signing_seed(settings),
     )
     if not result["ok"]:
         raise HTTPException(status_code=int(result.get("http_hint") or 401), detail=result)
@@ -88,7 +95,10 @@ def nase_verify(body: VerifyBody, settings: Settings = Depends(get_settings)) ->
 
 
 @router.post("/vault-sync")
-def nase_vault_sync(body: VaultSyncBody) -> dict[str, Any]:
+def nase_vault_sync(
+    body: VaultSyncBody,
+    _user: dict[str, Any] = Depends(current_user),
+) -> dict[str, Any]:
     try:
         return vault_sync_put(
             body.ciphertext_b64,
@@ -101,7 +111,10 @@ def nase_vault_sync(body: VaultSyncBody) -> dict[str, Any]:
 
 
 @router.get("/vault-sync/{blob_id}")
-def nase_vault_sync_get(blob_id: str) -> dict[str, Any]:
+def nase_vault_sync_get(
+    blob_id: str,
+    _user: dict[str, Any] = Depends(current_user),
+) -> dict[str, Any]:
     rec = vault_sync_get(blob_id)
     if rec is None:
         raise HTTPException(status_code=404, detail="blob not found")
@@ -129,10 +142,13 @@ def nase_vault_status(settings: Settings = Depends(get_settings)) -> dict[str, A
 
 
 @router.post("/rotate-hmac")
-def nase_rotate_hmac(settings: Settings = Depends(get_settings)) -> dict[str, Any]:
+def nase_rotate_hmac(
+    settings: Settings = Depends(get_settings),
+    _user: dict[str, Any] = Depends(current_user),
+) -> dict[str, Any]:
     """Force HMAC secret rotation (ops / test endpoint)."""
     rotator = get_rotator(
-        settings.kms_seed,
+        _signing_seed(settings),
         settings.hmac_rotation_seconds,
         settings.hmac_grace_seconds,
     )
@@ -167,7 +183,11 @@ def nase_list_engines() -> dict[str, Any]:
 
 
 @router.post("/macro/{macro_name}")
-def nase_execute_macro(macro_name: str, body: MacroExecuteBody | None = None) -> dict[str, Any]:
+def nase_execute_macro(
+    macro_name: str,
+    body: MacroExecuteBody | None = None,
+    _user: dict[str, Any] = Depends(current_user),
+) -> dict[str, Any]:
     from app.nase.engine_core import engine_registry
 
     body = body or MacroExecuteBody()

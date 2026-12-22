@@ -2,13 +2,13 @@
   "name": "VoltAegis",
   "short_name": "VoltAegis",
   "description": "On-device content-addressed diagnostic engines with NanoAegis security core.",
-  "start_url": "/nano-sandbox/",
-  "scope": "/nano-sandbox/",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#0B0F14",
   "theme_color": "#0B0F14",
   "icons": [
-    { "src": "/nano-sandbox/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
   ]
 }

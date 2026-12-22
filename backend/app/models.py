@@ -6,7 +6,7 @@ import uuid
 from enum import Enum
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class JobStatus(str, Enum):
@@ -24,6 +24,8 @@ class ValidationRequest(BaseModel):
     validation. `validator_id` selects which registered validator runs it;
     `payload` is validator-specific input (game/agent code, sim params, etc).
     """
+
+    model_config = ConfigDict(extra="forbid")
 
     validator_id: str = Field(..., description="Registered validator to run, e.g. 'soft-body-physics'.")
     payload: dict[str, Any] = Field(default_factory=dict)

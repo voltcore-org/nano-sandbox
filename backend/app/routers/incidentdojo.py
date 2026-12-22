@@ -4,11 +4,12 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from app.config import get_settings
 from app.incidentdojo import store
+from app.routers.auth import current_user
 
 log = logging.getLogger("incidentdojo.router")
 router = APIRouter(prefix="/incidentdojo", tags=["incidentdojo"])
@@ -49,7 +50,10 @@ def health() -> dict[str, Any]:
 
 
 @router.post("/ingest-failure")
-def ingest_failure(body: FailureIn) -> dict[str, Any]:
+def ingest_failure(
+    body: FailureIn,
+    _user: dict[str, Any] = Depends(current_user),
+) -> dict[str, Any]:
     _require_ready()
     try:
         return store.record_failure(
@@ -63,7 +67,10 @@ def ingest_failure(body: FailureIn) -> dict[str, Any]:
 
 
 @router.post("/ingest-remediation")
-def ingest_remediation(body: RemediationIn) -> dict[str, Any]:
+def ingest_remediation(
+    body: RemediationIn,
+    _user: dict[str, Any] = Depends(current_user),
+) -> dict[str, Any]:
     _require_ready()
     try:
         return store.record_remediation(
@@ -79,7 +86,10 @@ def ingest_remediation(body: RemediationIn) -> dict[str, Any]:
 
 
 @router.post("/query")
-def query(body: QueryIn) -> dict[str, Any]:
+def query(
+    body: QueryIn,
+    _user: dict[str, Any] = Depends(current_user),
+) -> dict[str, Any]:
     _require_ready()
     settings = get_settings()
     threshold = body.threshold
@@ -93,7 +103,10 @@ def query(body: QueryIn) -> dict[str, Any]:
 
 
 @router.get("/incidents")
-def incidents(limit: int = 20) -> dict[str, Any]:
+def incidents(
+    limit: int = 20,
+    _user: dict[str, Any] = Depends(current_user),
+) -> dict[str, Any]:
     _require_ready()
     try:
         return {"incidents": store.list_recent(limit)}

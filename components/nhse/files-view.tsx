@@ -125,7 +125,7 @@ export function FilesView({ habitatId }: { habitatId: string }) {
             onChange={(event) => setNewPath(event.target.value)}
             placeholder="src/new-module.js"
             aria-label="New file path"
-            className="min-h-10 min-w-0 flex-1 rounded-md border border-input bg-background px-3 font-mono text-sm outline-none placeholder:text-muted-foreground/60 focus-visible:border-primary/60"
+            className="min-h-[44px] min-w-0 flex-1 rounded-md border border-input bg-background px-3 font-mono text-sm outline-none placeholder:text-muted-foreground/60 focus-visible:border-primary/60"
           />
           <ActionButton type="submit" disabled={!newPath.trim() || busy}>
             add
