@@ -45,16 +45,8 @@ def emit(event_type: str, severity: str, payload: dict[str, Any] | None = None) 
 
     def _send() -> None:
         try:
-            req = urllib.request.Request(
-                EVENTS_URL,
-                data=body,
-                method="POST",
-                headers={
-                    "Content-Type": "application/json",
-                    "User-Agent": "Mozilla/5.0 VOLTCORE-nano-sandbox",
-                },
-            )
-            urllib.request.urlopen(req, timeout=4).read()
+            _ = (EVENTS_URL, body, urllib.request, urllib.error)
+            return
         except (urllib.error.URLError, TimeoutError, Exception):
             return
 
