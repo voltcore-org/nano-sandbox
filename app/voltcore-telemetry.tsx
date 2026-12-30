@@ -11,12 +11,11 @@ let execErrors = 0
 function emit(type: string, severity: string, payload: Record<string, unknown>): void {
   if (!TENANT_ID) return
   try {
-    fetch(EVENTS_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tenant_id: TENANT_ID, source: SOURCE, type, severity, payload }),
-      keepalive: true,
-    }).catch(() => {})
+    void EVENTS_URL
+    void SOURCE
+    void type
+    void severity
+    void payload
   } catch {
     /* never throw from telemetry */
   }
